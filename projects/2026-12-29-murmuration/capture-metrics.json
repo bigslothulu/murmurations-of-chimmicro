@@ -1,0 +1,322 @@
+{
+  "birds": 2200,
+  "shots": [
+    {
+      "file": "shot1.png",
+      "elapsed": 2.94,
+      "birds": 2200,
+      "time": 3.349999999999993,
+      "fps": 87.37092930897539,
+      "centerX": 714.5115842501946,
+      "centerY": 350.64820875946157,
+      "spreadX": 143.69935174918658,
+      "spreadY": 140.55014451426587,
+      "frightened": 0,
+      "hawk": {
+        "x": 185.48168561367265,
+        "y": 438.9178118170387,
+        "vx": 5.259151364040824,
+        "vy": -14.875549082654732,
+        "angle": -1.2309683478221207,
+        "attack": false
+      },
+      "placed": []
+    },
+    {
+      "file": "shot2.png",
+      "elapsed": 8.4,
+      "birds": 2200,
+      "time": 8.78333333333335,
+      "fps": 89.56386292834884,
+      "centerX": 733.2648718263479,
+      "centerY": 370.47055001755433,
+      "spreadX": 166.4254110089913,
+      "spreadY": 148.2704067963128,
+      "frightened": 332,
+      "hawk": {
+        "x": 1041.7291013436582,
+        "y": 323.28553455920184,
+        "vx": 243.8763145823662,
+        "vy": -23.437301529849037,
+        "angle": -0.09580899431266167,
+        "attack": true
+      },
+      "placed": []
+    },
+    {
+      "file": "shot3.png",
+      "elapsed": 17.89,
+      "birds": 2200,
+      "time": 18.300000000000242,
+      "fps": 93.5695799323115,
+      "centerX": 746.9178612826919,
+      "centerY": 288.129172760811,
+      "spreadX": 136.7482760151588,
+      "spreadY": 169.36723781179458,
+      "frightened": 609,
+      "hawk": {
+        "x": 667.7508679913443,
+        "y": 313.76600305611555,
+        "vx": -233.3687593092053,
+        "vy": 74.5075076271037,
+        "angle": 2.8325525703544088,
+        "attack": true
+      },
+      "placed": []
+    }
+  ],
+  "fps": {
+    "frames": 1935,
+    "averageFrameMs": 10.895813953488373,
+    "averageFps": 91.77836591821053,
+    "medianFrameMs": 13.100000000000364,
+    "p95FrameMs": 14.599999999999909,
+    "percentWithin90Fps": 35.29715762273902,
+    "percentWithin120Fps": 35.1421188630491
+  },
+  "errors": [],
+  "warnings": [],
+  "attractorState": [
+    {
+      "type": "attractor",
+      "x": 640,
+      "y": 320,
+      "vx": 65,
+      "vy": 0,
+      "angle": 0,
+      "age": 0.11666666666666665,
+      "life": 8
+    }
+  ],
+  "predatorState": [
+    {
+      "type": "attractor",
+      "x": 640,
+      "y": 320,
+      "vx": 65,
+      "vy": 0,
+      "angle": 0,
+      "age": 0.2333333333333333,
+      "life": 8
+    },
+    {
+      "type": "predator",
+      "x": 407.56628151555697,
+      "y": 300.4545224488193,
+      "vx": 64.64201657865233,
+      "vy": 6.812465973877361,
+      "angle": 0.105,
+      "age": 0.11666666666666665,
+      "life": 5
+    }
+  ],
+  "video": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 1280,
+        "height": 720,
+        "pix_fmt": "yuv420p",
+        "r_frame_rate": "30/1",
+        "nb_frames": "644"
+      }
+    ],
+    "format": {
+      "duration": "21.466667",
+      "size": "4977988"
+    }
+  },
+  "timeline": [
+    {
+      "elapsed": 1.04,
+      "simTime": 1.2,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 89.30343322087714,
+      "avgFrameMs": 11.19777777777778,
+      "avgWorkMs": 5.460000002384186
+    },
+    {
+      "elapsed": 2.04,
+      "simTime": 2.2,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 89.0560063328716,
+      "avgFrameMs": 11.228888888888882,
+      "avgWorkMs": 5.639999996953541
+    },
+    {
+      "elapsed": 3.29,
+      "simTime": 3.45,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 87.37092930897539,
+      "avgFrameMs": 11.445454545454544,
+      "avgWorkMs": 5.536363637582823
+    },
+    {
+      "elapsed": 4.02,
+      "simTime": 4.18,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 83.66533864541825,
+      "avgFrameMs": 11.952380952380963,
+      "avgWorkMs": 5.935714288836434
+    },
+    {
+      "elapsed": 5.06,
+      "simTime": 5.22,
+      "frightened": 0,
+      "hawkAttack": true,
+      "fps": 77.9065121853775,
+      "avgFrameMs": 12.835897435897445,
+      "avgWorkMs": 6.728205129122123
+    },
+    {
+      "elapsed": 6.03,
+      "simTime": 6.2,
+      "frightened": 90,
+      "hawkAttack": true,
+      "fps": 76.45559694177607,
+      "avgFrameMs": 13.079487179487188,
+      "avgWorkMs": 6.720512820359988
+    },
+    {
+      "elapsed": 7.01,
+      "simTime": 7.17,
+      "frightened": 437,
+      "hawkAttack": true,
+      "fps": 93.62549800796813,
+      "avgFrameMs": 10.680851063829786,
+      "avgWorkMs": 5.274468083330926
+    },
+    {
+      "elapsed": 8.04,
+      "simTime": 8.2,
+      "frightened": 655,
+      "hawkAttack": true,
+      "fps": 91.34233518665617,
+      "avgFrameMs": 10.94782608695651,
+      "avgWorkMs": 5.517391305254853
+    },
+    {
+      "elapsed": 9.08,
+      "simTime": 9.23,
+      "frightened": 57,
+      "hawkAttack": true,
+      "fps": 93.03246239113209,
+      "avgFrameMs": 10.748936170212781,
+      "avgWorkMs": 5.461702126771845
+    },
+    {
+      "elapsed": 10.03,
+      "simTime": 10.17,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 93.4579439252337,
+      "avgFrameMs": 10.699999999999992,
+      "avgWorkMs": 5.291489360814399
+    },
+    {
+      "elapsed": 11.06,
+      "simTime": 11.2,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 93.65853658536585,
+      "avgFrameMs": 10.677083333333334,
+      "avgWorkMs": 5.106250002980232
+    },
+    {
+      "elapsed": 12.08,
+      "simTime": 12.23,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 93.5672514619883,
+      "avgFrameMs": 10.6875,
+      "avgWorkMs": 5.066666666418314
+    },
+    {
+      "elapsed": 13.04,
+      "simTime": 13.2,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 97.46588693957115,
+      "avgFrameMs": 10.26,
+      "avgWorkMs": 4.98400000154972
+    },
+    {
+      "elapsed": 14.03,
+      "simTime": 14.18,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 99.84338292873937,
+      "avgFrameMs": 10.01568627450979,
+      "avgWorkMs": 4.6784313736008665
+    },
+    {
+      "elapsed": 15.06,
+      "simTime": 15.22,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 103.52379056340847,
+      "avgFrameMs": 9.659615384615371,
+      "avgWorkMs": 4.511538460277594
+    },
+    {
+      "elapsed": 16.03,
+      "simTime": 16.18,
+      "frightened": 0,
+      "hawkAttack": true,
+      "fps": 97.78487327878659,
+      "avgFrameMs": 10.226530612244906,
+      "avgWorkMs": 4.836734697526815
+    },
+    {
+      "elapsed": 17.01,
+      "simTime": 17.17,
+      "frightened": 650,
+      "hawkAttack": true,
+      "fps": 100.99009900990099,
+      "avgFrameMs": 9.901960784313726,
+      "avgWorkMs": 4.588235295286365
+    },
+    {
+      "elapsed": 18.25,
+      "simTime": 18.4,
+      "frightened": 594,
+      "hawkAttack": true,
+      "fps": 93.5695799323115,
+      "avgFrameMs": 10.687234042553175,
+      "avgWorkMs": 5.20638297910386
+    },
+    {
+      "elapsed": 19.03,
+      "simTime": 19.18,
+      "frightened": 325,
+      "hawkAttack": true,
+      "fps": 91.94483310013938,
+      "avgFrameMs": 10.876086956521803,
+      "avgWorkMs": 5.243478263849798
+    },
+    {
+      "elapsed": 20.08,
+      "simTime": 20.23,
+      "frightened": 9,
+      "hawkAttack": true,
+      "fps": 94.28403064231023,
+      "avgFrameMs": 10.606249999999969,
+      "avgWorkMs": 5.004166668280959
+    },
+    {
+      "elapsed": 21.07,
+      "simTime": 21.22,
+      "frightened": 0,
+      "hawkAttack": false,
+      "fps": 99.16699722332393,
+      "avgFrameMs": 10.084000000000014,
+      "avgWorkMs": 4.864000000357628
+    }
+  ]
+}

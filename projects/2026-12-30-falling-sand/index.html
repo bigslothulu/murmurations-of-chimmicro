@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" href="data:,">
+<title>Alchemy Sandbox</title>
+<style>
+  :root { color-scheme: dark; --gold: #e8c58a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #12101a; color: #efe6d5; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(ellipse at top, #272036 0%, #15121e 55%, #0e0c14 100%);
+    min-height: 100vh; display: flex; justify-content: center; align-items: center;
+    padding: 16px; user-select: none;
+  }
+  main { width: min(1248px, 100%); display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 28px; font-weight: normal; letter-spacing: .3px; color: var(--gold); }
+  h1 span { color: #c9a7ff; margin-right: 8px; }
+  .subtitle { margin: 3px 0 0; color: #a99fb8; font-size: 13px; }
+  .stats { display: flex; gap: 10px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: #bcb1cc; }
+  .stats div { background: #201b2b; border: 1px solid #352c45; border-radius: 8px; padding: 7px 10px; }
+  .stage { display: flex; justify-content: center; }
+  .frame { position: relative; border: 1px solid #4a3d5e; border-radius: 10px; padding: 4px; background: #1d1827; box-shadow: 0 18px 50px #0009, 0 0 0 1px #0004; line-height: 0; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 5px; touch-action: none; cursor: crosshair; }
+  .caption {
+    position: absolute; left: 16px; bottom: 14px; pointer-events: none;
+    line-height: 1.3; font-size: 13px; padding: 6px 11px; border-radius: 6px;
+    background: #120f1cdd; color: #f1e5cc; border: 1px solid #ffffff18;
+  }
+  .caption:empty { display: none; }
+  .controls { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: stretch; }
+  .panel { background: #1d1827; border: 1px solid #352c45; border-radius: 10px; padding: 10px; }
+  .palette { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid #403650; background: #292235; border-radius: 7px; padding: 8px 12px; }
+  button:hover { background: #352c45; }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .palette button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 2px; font-size: 12px; background: #231d2e; position: relative; }
+  .palette button.active { border-color: var(--gold); background: #3a3044; box-shadow: inset 0 0 0 1px #e8c58a66; }
+  .swatch { width: 22px; height: 16px; border-radius: 3px; box-shadow: inset 0 -3px 0 #0003; }
+  .palette small { position: absolute; top: 1px; right: 4px; font-size: 9px; color: #8e82a0; }
+  .actions { display: flex; align-items: center; gap: 7px; }
+  .actions button { height: 42px; font-size: 13px; white-space: nowrap; }
+  .brush { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #cfc4dc; min-width: 100px; margin-right: 5px; }
+  input[type=range] { width: 100%; accent-color: #e8c58a; }
+  footer { display: flex; justify-content: space-between; gap: 12px; color: #a99fb8; font-size: 12px; }
+  @media (max-width: 1000px) {
+    .controls { grid-template-columns: 1fr; }
+    .actions { flex-wrap: wrap; justify-content: center; }
+    .brush { flex: 1; }
+    .stats .extra { display: none; }
+  }
+  @media (max-width: 600px) {
+    body { padding: 8px; align-items: flex-start; }
+    .palette { grid-template-columns: repeat(6, 1fr); }
+    .subtitle, footer .hint { display: none; }
+    h1 { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1><span>⚗</span>Alchemy Sandbox</h1>
+      <p class="subtitle">A little world of falling grains, flowing liquids, growing things, and chain reactions.</p>
+    </div>
+    <div class="stats">
+      <div id="count">0 particles</div>
+      <div class="extra" id="perf">— ms/frame</div>
+    </div>
+  </header>
+  <div class="stage">
+    <div class="frame" id="frame">
+      <canvas id="canvas" width="320" height="200" aria-label="Alchemy sandbox simulation canvas"></canvas>
+      <div class="caption" id="caption"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="panel"><div class="palette" id="palette"></div></div>
+    <div class="panel actions">
+      <label class="brush" for="brush"><span>Brush size: <b id="brushValue">8</b></span><input id="brush" type="range" min="1" max="24" value="8"></label>
+      <button id="pause">Pause</button>
+      <button id="clear">Clear</button>
+      <button id="demo">Run demo</button>
+    </div>
+  </div>
+  <footer>
+    <span id="description"></span>
+    <span class="hint">Left-drag / touch to paint · Right-drag to erase · Space to pause</span>
+  </footer>
+</main>
+<script>
+(() => {
+  "use strict";
+  const W = 320, H = 200, N = W * H;
+  const EMPTY = 0, SAND = 1, WATER = 2, OIL = 3, FIRE = 4, SMOKE = 5, STONE = 6, PLANT = 7, WOOD = 8, STEAM = 9;
+  const materials = [
+    { name: "Erase", color: [70, 62, 82], desc: "Remove whatever is under the brush." },
+    { name: "Sand", color: [224, 190, 112], desc: "Falls into piles and sinks through water and oil." },
+    { name: "Water", color: [49, 126, 213], desc: "Flows sideways, feeds plants, and turns to steam when it meets fire." },
+    { name: "Oil", color: [166, 113, 62], desc: "Floats on water and carries fire rapidly across a pool." },
+    { name: "Fire", color: [255, 112, 38], desc: "Rises briefly and ignites oil, plants, and wood." },
+    { name: "Smoke", color: [132, 130, 145], desc: "Rises and fades away." },
+    { name: "Stone", color: [112, 113, 130], desc: "A solid, fireproof wall for building basins." },
+    { name: "Plant", color: [88, 177, 83], desc: "Grows into adjacent water. Flammable." },
+    { name: "Wood", color: [158, 91, 57], desc: "Stays in place and burns slowly once ignited." },
+    { name: "Steam", color: [190, 218, 229], desc: "Rises from quenched fire; occasionally condenses back into water." }
+  ];
+
+  const cells = new Uint8Array(N);
+  const life = new Uint16Array(N);
+  const shade = new Uint8Array(N);
+  const stamp = new Uint32Array(N);
+  let tick = 0;
+  let seed = 0x51a7c3;
+  function rand() {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  const ri = (a, b) => a + Math.floor(rand() * (b - a + 1));
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const image = ctx.createImageData(W, H);
+  const pixels = new Uint32Array(image.data.buffer);
+  const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  function pack(r, g, b) {
+    r = r < 0 ? 0 : r > 255 ? 255 : r;
+    g = g < 0 ? 0 : g > 255 ? 255 : g;
+    b = b < 0 ? 0 : b > 255 ? 255 : b;
+    return (littleEndian
+      ? ((255 << 24) | (b << 16) | (g << 8) | r)
+      : ((r << 24) | (g << 16) | (b << 8) | 255)) >>> 0;
+  }
+
+  const background = new Uint32Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    shade[i] = ri(0, 255);
+    const n = (shade[i] / 255 - .5) * 4;
+    background[i] = pack((20 + y / H * 7 + n) | 0, (18 + y / H * 5 + n) | 0, (32 + y / H * 8 + n) | 0);
+    if (rand() < .0022) background[i] = pack(77, 70, 98);
+  }
+
+  const palette = materials.map((m, type) => {
+    const lut = new Uint32Array(256);
+    for (let s = 0; s < 256; s++) {
+      const j = (s / 255 - .5) * (type === WATER ? 25 : 38);
+      lut[s] = pack(Math.round(m.color[0] + j), Math.round(m.color[1] + j), Math.round(m.color[2] + j));
+    }
+    return lut;
+  });
+
+  function setCell(i, type) {
+    cells[i] = type;
+    shade[i] = ri(0, 255);
+    stamp[i] = tick;
+    switch (type) {
+      case FIRE: life[i] = ri(20, 44); break;
+      case SMOKE: life[i] = ri(65, 150); break;
+      case STEAM: life[i] = ri(90, 190); break;
+      default: life[i] = 0;
+    }
+  }
+  function move(a, b) {
+    const c = cells[a], l = life[a], s = shade[a];
+    cells[a] = cells[b]; life[a] = life[b]; shade[a] = shade[b];
+    cells[b] = c; life[b] = l; shade[b] = s;
+    stamp[a] = tick; stamp[b] = tick;
+    return b;
+  }
+  function at(x, y) {
+    return x < 0 || x >= W || y < 0 || y >= H ? -1 : y * W + x;
+  }
+  function get(x, y) {
+    const i = at(x, y);
+    return i < 0 ? STONE : cells[i];
+  }
+  const flammable = t => t === OIL || t === PLANT || t === WOOD;
+  function ignite(i) {
+    if (i < 0 || life[i] !== 0) return;
+    switch (cells[i]) {
+      case OIL: life[i] = ri(65, 135); break;
+      case PLANT: life[i] = ri(45, 100); break;
+      case WOOD: life[i] = ri(150, 300); break;
+    }
+  }
+  function gas(t) { return t === EMPTY || t === SMOKE || t === STEAM || t === FIRE; }
+
+  // Try to move a falling particle. Returns destination or -1.
+  function sink(i, x, y, type) {
+    if (x < 0 || x >= W || y < 0 || y >= H) return -1;
+    const j = y * W + x, t = cells[j];
+    if (gas(t)) {
+      if (t === FIRE && type === WATER) {
+        setCell(j, STEAM);
+        if (rand() < .35) { setCell(i, STEAM); return i; }
+      }
+      move(i, j);
+      return j;
+    }
+    if ((type === SAND && (t === WATER || t === OIL)) || (type === WATER && t === OIL)) {
+      if (stamp[j] === tick && rand() < .65) return -1;
+      move(i, j);
+      return j;
+    }
+    return -1;
+  }
+
+  function fall(i, x, y, type, dir) {
+    let j = sink(i, x, y + 1, type);
+    if (j >= 0) return j;
+    j = sink(i, x + dir, y + 1, type);
+    if (j >= 0) return j;
+    return sink(i, x - dir, y + 1, type);
+  }
+
+  // Let surface liquid skim across neighboring liquid toward a lower column.
+  // This keeps pools level instead of leaving only the edge cells free to move.
+  function levelLiquid(i, x, y, type, dir) {
+    if (y < 1 || !gas(cells[i - W])) return false;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const d = attempt === 0 ? dir : -dir;
+      for (let k = 1; k <= 20; k++) {
+        const nx = x + d * k;
+        if (nx < 0 || nx >= W) break;
+        const j = y * W + nx, t = cells[j];
+        if (!gas(cells[j - W])) break;
+        if (gas(t)) {
+          let dest = j;
+          for (let depth = 1; depth <= 3 && y + depth < H; depth++) {
+            if (!gas(cells[dest + W])) break;
+            dest += W;
+          }
+          if (type === WATER && cells[dest] === FIRE) setCell(dest, STEAM);
+          move(i, dest);
+          return true;
+        }
+        if (type === WATER && t === OIL) {
+          move(i, j);
+          return true;
+        }
+        if (t === type) continue;
+        // Oil can skim over water, but water does not travel through solids.
+        if (type === OIL && t === WATER) continue;
+        break;
+      }
+    }
+    return false;
+  }
+
+  function liquid(i, x, y, type, dir, dispersion) {
+    const f = fall(i, x, y, type, dir);
+    if (f >= 0) return;
+    if (levelLiquid(i, x, y, type, dir)) return;
+
+    // Pressure lets submerged liquid push through connected liquid toward an open side.
+    if (y > 0 && cells[i - W] === type && rand() < (type === WATER ? .5 : .2)) {
+      const range = type === WATER ? 16 : 8;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const d = attempt === 0 ? dir : -dir;
+        for (let k = 1; k <= range; k++) {
+          const nx = x + d * k;
+          if (nx < 0 || nx >= W) break;
+          const j = y * W + nx, t = cells[j];
+          if (t === type) continue;
+          if (gas(t) && stamp[j] !== tick) {
+            if (type === WATER && t === FIRE) setCell(j, STEAM);
+            move(i, j);
+            return;
+          }
+          break;
+        }
+      }
+    }
+
+    // Prefer a direction in which the liquid can eventually fall.
+    let chosen = dir;
+    for (let k = 1; k <= dispersion; k++) {
+      const a = x + dir * k, b = x - dir * k;
+      const ga = get(a, y), gb = get(b, y);
+      if (gas(ga) && gas(get(a, y + 1))) { chosen = dir; break; }
+      if (gas(gb) && gas(get(b, y + 1))) { chosen = -dir; break; }
+      if (!gas(ga) && !gas(gb)) break;
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const d = attempt === 0 ? chosen : -chosen;
+      let dest = -1;
+      for (let k = 1; k <= dispersion; k++) {
+        const nx = x + d * k;
+        if (nx < 0 || nx >= W) break;
+        const j = y * W + nx, t = cells[j];
+        if (!(t === EMPTY || t === SMOKE || t === STEAM || t === FIRE)) break;
+        if (stamp[j] !== tick) dest = j;
+        if (gas(get(nx, y + 1))) break;
+      }
+      if (dest >= 0) {
+        if (type === WATER && cells[dest] === FIRE) setCell(dest, STEAM);
+        move(i, dest);
+        return;
+      }
+    }
+  }
+
+  function burn(i, x, y, type) {
+    // Burning material spreads to neighboring fuel and emits flame and smoke.
+    const neighbors = [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,-1],[1,1],[-1,1]];
+    for (let k = 0; k < neighbors.length; k++) {
+      const n = at(x + neighbors[k][0], y + neighbors[k][1]);
+      if (n < 0) continue;
+      const t = cells[n];
+      if (flammable(t) && life[n] === 0) {
+        const p = t === OIL ? .16 : t === PLANT ? .10 : .045;
+        if (k < 4 ? rand() < p : rand() < p * .45) ignite(n);
+      } else if (t === WATER) {
+        // Water extinguishes submerged fuel occasionally, producing steam.
+        if (type !== OIL && rand() < .001) {
+          setCell(n, STEAM);
+          life[i] = 0;
+          return false;
+        } else if (type === OIL && neighbors[k][1] === 1 && rand() < .0025) {
+          setCell(n, STEAM);
+        }
+      }
+    }
+    life[i]--;
+    if (life[i] === 0) {
+      const r = rand();
+      setCell(i, r < .35 ? FIRE : r < .72 ? SMOKE : EMPTY);
+      return false;
+    }
+    if (rand() < (type === WOOD ? .40 : .48)) {
+      const dx = ri(-1, 1);
+      const n = at(x + dx, y - 1);
+      if (n >= 0 && (cells[n] === EMPTY || cells[n] === SMOKE)) setCell(n, FIRE);
+    }
+    if (rand() < .035) {
+      const n = at(x + ri(-1, 1), y - 1);
+      if (n >= 0 && cells[n] === EMPTY) setCell(n, SMOKE);
+    }
+    return true;
+  }
+
+  function rise(i, x, y, type, dir) {
+    if (life[i] > 0) life[i]--;
+    if (life[i] === 0) {
+      if (type === FIRE) setCell(i, rand() < .32 ? SMOKE : EMPTY);
+      else if (type === STEAM && rand() < .12) setCell(i, WATER);
+      else setCell(i, EMPTY);
+      return;
+    }
+    if (type === FIRE) {
+      for (let k = 0; k < 5; k++) {
+        const dx = k === 0 ? 0 : k === 1 ? -1 : k === 2 ? 1 : k === 3 ? 0 : ri(-1, 1);
+        const dy = k === 0 ? -1 : k === 3 ? 1 : k === 4 ? ri(-1, 1) : 0;
+        const n = at(x + dx, y + dy);
+        if (n < 0) continue;
+        const t = cells[n];
+        if (t === WATER) {
+          setCell(n, STEAM);
+          setCell(i, rand() < .5 ? STEAM : EMPTY);
+          return;
+        }
+        if (flammable(t)) {
+          const p = t === OIL ? .65 : t === PLANT ? .4 : .16;
+          if (rand() < p) ignite(n);
+        }
+      }
+    }
+    const up = y - 1;
+    const drift = rand() < .5 ? dir : -dir;
+    const candidates = rand() < .65
+      ? [[x, up], [x + drift, up], [x - drift, up]]
+      : [[x + drift, up], [x, up], [x - drift, up]];
+    if (type !== FIRE && rand() < .35) return;
+    for (const [nx, ny] of candidates) {
+      if (ny < 0 && nx >= 0 && nx < W) {
+        setCell(i, EMPTY);
+        return;
+      }
+      const n = at(nx, ny);
+      if (n < 0) continue;
+      const t = cells[n];
+      if (t === EMPTY || (type === FIRE && (t === SMOKE || t === STEAM))) {
+        if (stamp[n] === tick) continue;
+        move(i, n);
+        return;
+      }
+    }
+    // Gases spread out under ceilings.
+    if (rand() < .6) {
+      for (const d of [dir, -dir]) {
+        const n = at(x + d, y);
+        if (n >= 0 && cells[n] === EMPTY && stamp[n] !== tick) { move(i, n); return; }
+      }
+    }
+  }
+
+  function step() {
+    tick++;
+    const dir = (tick & 1) ? 1 : -1;
+    for (let y = H - 1; y >= 0; y--) {
+      for (let k = 0; k < W; k++) {
+        const x = dir > 0 ? k : W - 1 - k;
+        const i = y * W + x;
+        const t = cells[i];
+        if (t === EMPTY || t === STONE || stamp[i] === tick) continue;
+        stamp[i] = tick;
+        const d = rand() < .5 ? 1 : -1;
+        if (flammable(t) && life[i] > 0) {
+          if (!burn(i, x, y, t)) continue;
+        }
+        switch (cells[i]) {
+          case SAND: fall(i, x, y, SAND, d); break;
+          case WATER: liquid(i, x, y, WATER, d, 5); break;
+          case OIL: liquid(i, x, y, OIL, d, 3); break;
+          case FIRE: case SMOKE: case STEAM: rise(i, x, y, cells[i], d); break;
+          case PLANT:
+            if (life[i] === 0 && rand() < .035) {
+              const q = ri(0, 3);
+              const dx = q === 0 ? 1 : q === 1 ? -1 : 0;
+              const dy = q === 2 ? -1 : q === 3 ? 1 : 0;
+              const n = at(x + dx, y + dy);
+              if (n >= 0 && cells[n] === WATER && rand() < (dy === -1 ? .8 : .55)) {
+                setCell(n, PLANT);
+              } else if (n >= 0 && dy === -1 && cells[n] === EMPTY && rand() < .012) {
+                // Occasional short shoots above the water.
+                let height = 0;
+                for (let yy = y; yy < H && cells[yy * W + x] === PLANT && height < 8; yy++) height++;
+                if (height < 8) {
+                  let moist = false;
+                  for (let yy = y; yy <= Math.min(H - 1, y + 5) && !moist; yy++) {
+                    for (let xx = Math.max(0, x - 2); xx <= Math.min(W - 1, x + 2); xx++) {
+                      if (cells[yy * W + xx] === WATER) { moist = true; break; }
+                    }
+                  }
+                  if (moist) setCell(n, PLANT);
+                }
+              }
+            }
+            break;
+        }
+      }
+    }
+  }
+
+  const glowCanvas = document.createElement("canvas");
+  glowCanvas.width = W >> 1;
+  glowCanvas.height = H >> 1;
+  const glowCtx = glowCanvas.getContext("2d");
+  const glowImage = glowCtx.createImageData(W >> 1, H >> 1);
+  const glowPixels = new Uint32Array(glowImage.data.buffer);
+  const glowBuffer = new Uint8Array((W >> 1) * (H >> 1));
+  function packOpacity(r, g, b, a) {
+    return (littleEndian
+      ? ((a << 24) | (b << 16) | (g << 8) | r)
+      : ((r << 24) | (g << 16) | (b << 8) | a)) >>> 0;
+  }
+
+  function render() {
+    for (let i = 0; i < N; i++) {
+      const t = cells[i];
+      if (t === EMPTY) { pixels[i] = background[i]; continue; }
+      const s = shade[i];
+      if (t === FIRE) {
+        const a = Math.min(1, life[i] / 36);
+        const flick = ((s + tick * 13) & 31) - 15;
+        pixels[i] = pack(255, (85 + 155 * a + flick) | 0, (20 + 95 * a * a) | 0);
+      } else if (t === SMOKE || t === STEAM) {
+        const max = t === SMOKE ? 150 : 190;
+        const a = Math.min(1, life[i] / (max * .65));
+        const c = materials[t].color;
+        const j = (s / 255 - .5) * 24;
+        pixels[i] = pack(
+          (23 + (c[0] + j - 23) * a * .85) | 0,
+          (20 + (c[1] + j - 20) * a * .85) | 0,
+          (36 + (c[2] + j - 36) * a * .85) | 0
+        );
+      } else if (flammable(t) && life[i] > 0) {
+        const f = (s + tick * 17) & 63;
+        pixels[i] = pack(210 + (f >> 1), 65 + f * 2, 20 + (f >> 2));
+      } else if (t === WOOD) {
+        const j = ((s % 5) === 0 ? -18 : 0) + ((s / 255 - .5) * 20);
+        pixels[i] = pack((151 + j) | 0, (91 + j) | 0, (55 + j) | 0);
+      } else {
+        pixels[i] = palette[t][s];
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+
+    // Soft additive glow from a quarter-resolution light map.
+    const gp = glowPixels;
+    gp.fill(0);
+    let lit = false;
+    for (let y = 0; y < H; y += 2) {
+      for (let x = 0; x < W; x += 2) {
+        let heat = 0;
+        for (let oy = 0; oy < 2; oy++) for (let ox = 0; ox < 2; ox++) {
+          const i = (y + oy) * W + x + ox;
+          const t = cells[i];
+          if (t === FIRE || (flammable(t) && life[i] > 0)) heat++;
+        }
+        if (heat) lit = true;
+        glowBuffer[(y >> 1) * (W >> 1) + (x >> 1)] = heat;
+      }
+    }
+    if (lit) {
+      const gw = W >> 1, gh = H >> 1;
+      for (let y = 1; y < gh - 1; y++) {
+        for (let x = 1; x < gw - 1; x++) {
+          const j = y * gw + x;
+          const v = glowBuffer[j] * 2 + glowBuffer[j-1] + glowBuffer[j+1] + glowBuffer[j-gw] + glowBuffer[j+gw];
+          if (!v) continue;
+          const a = Math.min(1, v / 15);
+          gp[j] = packOpacity(255, 115, 30, (a * 210) | 0);
+        }
+      }
+      glowCtx.putImageData(glowImage, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = .55;
+      ctx.drawImage(glowCanvas, 0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  // ---------- UI and painting ----------
+  const $ = id => document.getElementById(id);
+  let selected = SAND, brush = 8, paused = false;
+  let demoActive = false, demoTick = 0, demoEvent = 0;
+  const buttons = [];
+
+  function select(type) {
+    selected = type;
+    buttons.forEach((b, k) => {
+      const active = b.dataset.type !== undefined && Number(b.dataset.type) === type;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    $("description").textContent = materials[type].name + " — " + materials[type].desc;
+  }
+  const order = [SAND, WATER, OIL, FIRE, SMOKE, STEAM, STONE, PLANT, WOOD, EMPTY];
+  order.forEach((type, k) => {
+    const m = materials[type], b = document.createElement("button");
+    b.dataset.type = String(type);
+    b.title = m.desc;
+    b.innerHTML = '<span class="swatch"></span><span></span><small>' + ((k + 1) % 10) + '</small>';
+    b.children[0].style.background = "rgb(" + m.color.join(",") + ")";
+    b.children[1].textContent = m.name;
+    b.addEventListener("click", () => select(type));
+    $("palette").appendChild(b);
+    buttons.push(b);
+  });
+  select(SAND);
+
+  function paint(cx, cy, type, radius = brush / 2, replaceAll = false) {
+    const r = Math.max(.5, radius);
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy > r * r) continue;
+      const i = y * W + x;
+      if (type === EMPTY) { if (cells[i] !== EMPTY) setCell(i, EMPTY); continue; }
+      if (cells[i] === type) continue;
+      // User painting preserves stone unless replacing it requires erasing first.
+      if (!replaceAll && cells[i] === STONE) continue;
+      if (type === SAND || type === OIL || type === WATER) {
+        if (!replaceAll && cells[i] !== EMPTY && !gas(cells[i])) continue;
+        if (type === SAND && rand() < .25 && !replaceAll) continue;
+      }
+      if (type === FIRE) {
+        if (flammable(cells[i])) { ignite(i); continue; }
+        if (cells[i] === WATER) { if (rand() < .08) setCell(i, STEAM); continue; }
+        if (cells[i] !== EMPTY && !gas(cells[i])) continue;
+      }
+      if ((type === SMOKE || type === STEAM) && cells[i] !== EMPTY) continue;
+      setCell(i, type);
+    }
+  }
+
+  function position(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(W - 1, Math.floor((e.clientX - rect.left) / rect.width * W))),
+      y: Math.max(0, Math.min(H - 1, Math.floor((e.clientY - rect.top) / rect.height * H)))
+    };
+  }
+  const pointers = new Map();
+  function stroke(a, b, type) {
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.ceil(dist / Math.max(1, brush / 4)));
+    for (let k = 0; k <= n; k++) {
+      const f = k / n;
+      paint(Math.round(a.x + (b.x - a.x) * f), Math.round(a.y + (b.y - a.y) * f), type);
+    }
+  }
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const p = position(e);
+    const type = e.button === 2 ? EMPTY : selected;
+    pointers.set(e.pointerId, { p, type });
+    paint(p.x, p.y, type);
+    if (paused) render();
+  });
+  canvas.addEventListener("pointermove", e => {
+    const state = pointers.get(e.pointerId);
+    if (!state) return;
+    e.preventDefault();
+    const p = position(e);
+    stroke(state.p, p, state.type);
+    state.p = p;
+    if (paused) render();
+  });
+  function endPointer(e) { pointers.delete(e.pointerId); }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("lostpointercapture", endPointer);
+
+  function clearWorld() {
+    cells.fill(0); life.fill(0); stamp.fill(0);
+    seed = 0x51a7c3;
+  }
+  function setPaused(value) {
+    paused = value;
+    $("pause").textContent = paused ? "Resume" : "Pause";
+  }
+  function stopDemo() {
+    demoActive = false;
+    $("caption").textContent = "";
+  }
+  $("brush").addEventListener("input", e => {
+    brush = Number(e.target.value);
+    $("brushValue").textContent = String(brush);
+  });
+  $("clear").addEventListener("click", () => {
+    stopDemo(); clearWorld(); render(); updateStats();
+  });
+  $("pause").addEventListener("click", () => setPaused(!paused));
+  window.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      setPaused(!paused);
+    } else if (/^[0-9]$/.test(e.key)) {
+      const k = e.key === "0" ? 9 : Number(e.key) - 1;
+      select(order[k]);
+    } else if (e.key === "[" || e.key === "]") {
+      brush = Math.max(1, Math.min(24, brush + (e.key === "]" ? 1 : -1)));
+      $("brush").value = String(brush);
+      $("brushValue").textContent = String(brush);
+    }
+  });
+
+  // ---------- Scripted demo ----------
+  function rect(x, y, w, h, type, onlyEmpty = false) {
+    for (let yy = Math.max(0, y); yy < Math.min(H, y + h); yy++) {
+      for (let xx = Math.max(0, x); xx < Math.min(W, x + w); xx++) {
+        const i = yy * W + xx;
+        if (!onlyEmpty || cells[i] === EMPTY) setCell(i, type);
+      }
+    }
+  }
+  function line(x0, y0, x1, y1, type, radius = 2) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+    for (let k = 0; k <= n; k++) {
+      const f = k / n;
+      paint(Math.round(x0 + (x1 - x0) * f), Math.round(y0 + (y1 - y0) * f), type, radius, false);
+    }
+  }
+  function basin(left, right, top, bottom) {
+    rect(left, top, 5, bottom - top + 5, STONE);
+    rect(right - 4, top, 5, bottom - top + 5, STONE);
+    rect(left, bottom, right - left + 1, 5, STONE);
+    rect(left - 2, top - 2, 9, 3, STONE);
+    rect(right - 6, top - 2, 9, 3, STONE);
+  }
+
+  const events = [];
+  const ev = (seconds, fn) => events.push({ tick: Math.round(seconds * 60), fn });
+  const say = text => { $("caption").textContent = text; };
+
+  ev(0, () => {
+    say("1 · Building the stone basins");
+    rect(0, 190, W, 10, STONE);
+    // Slightly decorative floor
+    for (let x = 0; x < W; x += 8) {
+      if ((x / 8) % 3 === 0) rect(x, 188, 5, 2, STONE);
+    }
+    basin(16, 218, 120, 176);
+  });
+  ev(.3, () => {
+    basin(239, 307, 145, 183);
+    // Stone arch and a supporting ledge
+    rect(259, 42, 6, 35, STONE);
+    rect(259, 42, 40, 5, STONE);
+    rect(294, 42, 5, 35, STONE);
+  });
+  ev(.5, () => say("2 · Filling the basins with water"));
+  for (let k = 0; k < 10; k++) {
+    ev(.5 + k * .07, () => { if (k < 8) rect(21, 174 - (k + 1) * 4, 193, 4, WATER, true); });
+    ev(.6 + k * .05, () => {
+      if (k < 6) rect(244, 181 - (k + 1) * 4, 59, 4, WATER, true);
+    });
+  }
+  ev(1.35, () => {
+    say("3 · Pouring oil and planting seeds");
+    rect(21, 134, 193, 8, OIL, true);
+    rect(244, 151, 59, 6, OIL, true);
+  });
+  ev(1.65, () => {
+    // Wooden cottage on the right-hand portion of the main basin.
+    rect(166, 91, 4, 35, WOOD);
+    rect(202, 91, 4, 35, WOOD);
+    rect(163, 120, 46, 4, WOOD);
+    // Stilts carry the cottage down into the pool, connecting it to the oil.
+    rect(166, 124, 3, 52, WOOD);
+    rect(203, 124, 3, 52, WOOD);
+    // A wooden bridge carries the chain reaction to the smaller pool.
+    line(205, 116, 246, 116, WOOD, 1.4);
+    line(246, 116, 252, 154, WOOD, 1.4);
+    line(158, 91, 186, 67, WOOD, 2.4);
+    line(186, 67, 214, 91, WOOD, 2.4);
+    rect(164, 94, 40, 2, WOOD);
+    rect(176, 104, 9, 9, WOOD);
+    rect(190, 105, 8, 15, WOOD);
+
+    // A wooden tree at the far left.
+    rect(5, 153, 6, 37, WOOD);
+    line(8, 169, 30, 145, WOOD, 1.5);
+
+    // Plant seeds throughout both pools.
+    for (const x of [48, 78, 100, 117, 135, 151]) {
+      paint(x, 173, PLANT, 2, true);
+      paint(x, 145, PLANT, 1.8, true);
+    }
+    for (const x of [254, 283, 297]) paint(x, 177, PLANT, 2, true);
+
+    // Grass tufts around the right basin.
+    for (let x = 244; x < 302; x++) {
+      if (rand() < .12) paint(x, 153, PLANT, .8, true);
+    }
+  });
+  ev(2, () => say("4 · Sand pours in as the plants take root"));
+  ev(5.2, () => {
+    say("5 · A spark falls onto the oil");
+    for (let x = 88; x <= 101; x++) {
+      for (let y = 112; y <= 145; y++) {
+        const i = y * W + x;
+        if (flammable(cells[i])) ignite(i);
+        else if (cells[i] === EMPTY && y > 119) setCell(i, FIRE);
+      }
+    }
+  });
+  ev(6.6, () => say("6 · Fire spreads across the oil slick"));
+  ev(8.8, () => {
+    for (let x = 246; x < 255; x++) for (let y = 140; y < 160; y++) {
+      const i = y * W + x;
+      if (flammable(cells[i])) ignite(i);
+    }
+    say("7 · The flames reach the plants and wooden cottage");
+  });
+  ev(12.5, () => say("8 · Smoke, steam, and the aftermath"));
+  ev(20, () => say("The basin settles. Paint anything you like, or run the demo again."));
+  events.sort((a, b) => a.tick - b.tick);
+
+  function runDemoTick() {
+    while (demoEvent < events.length && events[demoEvent].tick <= demoTick) {
+      events[demoEvent++].fn();
+    }
+    if (demoTick >= 120 && demoTick < 18 * 60) {
+      // Drifting sand stream into the middle of the main pool.
+      const cx = 32 + Math.round(Math.sin(demoTick / 95) * 3);
+      for (let k = 0; k < 3; k++) {
+        const x = cx + ri(-5, 5), y = 4 + ri(0, 3);
+        const i = y * W + x;
+        if (cells[i] === EMPTY || cells[i] === SMOKE || cells[i] === STEAM) setCell(i, SAND);
+      }
+      // A smaller stream between the basins.
+      if (demoTick % 3 === 0) {
+        const x = 315 + ri(-2, 2), i = 5 * W + x;
+        if (cells[i] === EMPTY) setCell(i, SAND);
+      }
+    }
+    demoTick++;
+  }
+  function startDemo() {
+    clearWorld();
+    pointers.clear();
+    setPaused(false);
+    demoActive = true;
+    demoTick = 0;
+    demoEvent = 0;
+    runDemoTick();
+    render();
+  }
+  $("demo").addEventListener("click", startDemo);
+
+  // Holding the pointer while stationary continues to emit particles.
+  function heldPainting() {
+    for (const state of pointers.values()) paint(state.p.x, state.p.y, state.type);
+  }
+
+  function resize() {
+    const frame = $("frame");
+    const availableW = document.querySelector("main").clientWidth - 10;
+    let scale = availableW / W;
+    if (window.innerWidth > 1000) {
+      const availableH = window.innerHeight - 194;
+      scale = Math.min(scale, Math.max(1, availableH / H));
+    }
+    scale = Math.max(.5, scale);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+  }
+  window.addEventListener("resize", resize);
+
+  const metrics = {
+    frames: 0, workTotal: 0, intervalTotal: 0, intervals: 0,
+    simTotal: 0, renderTotal: 0, ticks: 0
+  };
+  function counts() {
+    const c = new Array(materials.length).fill(0);
+    for (let i = 0; i < N; i++) c[cells[i]]++;
+    return Object.fromEntries(c.map((v, k) => [materials[k].name, v]));
+  }
+  let lastStats = 0;
+  function updateStats() {
+    let n = 0;
+    for (let i = 0; i < N; i++) if (cells[i] !== EMPTY) n++;
+    $("count").textContent = n.toLocaleString("en-US") + " particles";
+    if (metrics.frames) $("perf").textContent = (metrics.workTotal / metrics.frames).toFixed(2) + " ms/frame work";
+  }
+
+  let previous = 0, accumulator = 0;
+  const DT = 1000 / 60;
+  function frame(now) {
+    const start = performance.now();
+    if (previous) {
+      const elapsed = now - previous;
+      metrics.intervalTotal += elapsed;
+      metrics.intervals++;
+      accumulator += Math.min(elapsed, 100);
+    }
+    previous = now;
+    const s0 = performance.now();
+    while (accumulator >= DT) {
+      if (!paused) {
+        if (demoActive) runDemoTick();
+        heldPainting();
+        step();
+        metrics.ticks++;
+      }
+      accumulator -= DT;
+    }
+    const s1 = performance.now();
+    render();
+    const end = performance.now();
+    metrics.frames++;
+    metrics.workTotal += end - start;
+    metrics.simTotal += s1 - s0;
+    metrics.renderTotal += end - s1;
+    if (now - lastStats > 500) {
+      updateStats();
+      lastStats = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // Read-only-style diagnostics for local inspection.
+  window.alchemy = {
+    counts,
+    metrics: () => ({
+      ...metrics,
+      avgWorkMs: metrics.frames ? metrics.workTotal / metrics.frames : 0,
+      avgIntervalMs: metrics.intervals ? metrics.intervalTotal / metrics.intervals : 0
+    }),
+    state: () => ({ paused, demoActive, demoSeconds: demoTick / 60, selected: materials[selected].name, brush })
+  };
+
+  resize();
+  if (new URLSearchParams(location.search).get("demo") === "1") startDemo();
+  else render();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
