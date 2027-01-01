@@ -11,8 +11,14 @@
   header nav { pointer-events: auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .eye { margin: 0 0 8px; letter-spacing: .28em; text-transform: uppercase; font: 11px system-ui, sans-serif; color: #d8b984; }
   h1 { margin: 0; font-weight: 400; font-size: 40px; }
-  button { font: 13px system-ui, sans-serif; color: #f5ecd9; background: rgba(12,16,39,.62); border: 1px solid rgba(255,230,190,.23); border-radius: 999px; padding: 9px 13px; cursor: pointer; }
-  button.primary { background: linear-gradient(120deg,#f5dba9,#e7b975); color: #171326; font-weight: 700; }
+  button, select { appearance: none; -webkit-appearance: none; font: 13px system-ui, sans-serif; color: #f5ecd9; background: rgba(12,16,39,.62); border: 1px solid rgba(255,230,190,.23); border-radius: 999px; padding: 11px 17px; min-height: 42px; cursor: pointer; }
+  button:hover, select:hover { background: rgba(43,43,81,.85); border-color: rgba(255,230,190,.6); }
+  button:focus-visible, select:focus-visible { outline: 2px solid #ffd88e; outline-offset: 3px; }
+  button.primary { background: linear-gradient(120deg,#f5dba9,#e7b975); color: #171326; border-color: transparent; font-weight: 700; }
+  button:disabled { opacity: .55; cursor: default; }
+  select { padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, #f5ecd9 50%), linear-gradient(135deg, #f5ecd9 50%, transparent 50%); background-position: calc(100% - 19px) 18px, calc(100% - 14px) 18px; background-size: 5px 5px; background-repeat: no-repeat; }
+  option { background: #10132b; color: #fff; }
+  option:checked { background: #3a3358; color: #ffe7b0; }
   .count { position: fixed; left: 0; right: 0; top: 42%; text-align: center; font-size: min(28vh, 22vw); color: #fff4d8; pointer-events: none; text-shadow: 0 0 18px rgba(255,211,137,.8); }
   .cl { font: 13px system-ui, sans-serif; letter-spacing: .4em; text-transform: uppercase; color: #ffe5b6; }
   footer { position: fixed; bottom: 20px; left: 0; right: 0; text-align: center; font: 12px system-ui, sans-serif; color: #d7d4e3; }
