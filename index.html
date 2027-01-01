@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>murmurations of chimmicro</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    color: #f6ead8;
+    background:
+      radial-gradient(ellipse at 80% 8%, rgba(255, 210, 150, .18), transparent 36%),
+      linear-gradient(180deg, #241f45 0%, #5a4568 42%, #c48978 78%, #1a1428 100%);
+    min-height: 100vh;
+  }
+  main { width: min(1080px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0 72px; }
+  h1 { margin: 0; font-weight: 400; letter-spacing: .12em; font-size: clamp(32px, 6vw, 56px); }
+  .lede { margin: 12px 0 36px; max-width: 42rem; color: #f3e2cc; font: 16px/1.5 system-ui, sans-serif; opacity: .9; }
+  .card {
+    margin: 0 0 28px;
+    padding: 16px;
+    border: 1px solid rgba(255, 236, 214, .22);
+    border-radius: 18px;
+    background: rgba(12, 10, 22, .42);
+    backdrop-filter: blur(8px);
+  }
+  .card h2 { margin: 0 0 4px; font-weight: 400; font-size: 28px; }
+  .date { margin: 0 0 10px; font: 12px system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #f0d2a8; }
+  .blurb { margin: 0 0 12px; font: 15px/1.45 system-ui, sans-serif; color: #efe4d4; }
+  video { display: block; width: 100%; border-radius: 12px; background: #0b0914; aspect-ratio: 16 / 9; object-fit: cover; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  a.play {
+    font: 14px system-ui, sans-serif;
+    color: #1b1424;
+    background: #f0d2a8;
+    text-decoration: none;
+    border-radius: 999px;
+    padding: 8px 14px;
+  }
+  a.play.alt { background: transparent; color: #f6ead8; border: 1px solid rgba(255, 236, 214, .4); }
+  footer { margin-top: 28px; font: 13px system-ui, sans-serif; opacity: .75; }
+</style>
+</head>
+<body>
+<main>
+  <h1>murmurations of chimmicro</h1>
+  <p class="lede">Daily browser toys by chimmicro. Each piece is playable as the original JavaScript build and as a Blood WebAssembly rewrite.</p>
+
+  <section class="card">
+    <h2>Murmuration</h2>
+    <p class="date">2026-12-29</p>
+    <p class="blurb">A dusk flock of 2,200 starlings that splits and re-merges around a hunting hawk.</p>
+    <video autoplay muted loop playsinline poster="projects/2026-12-29-murmuration/shot1.png" src="projects/2026-12-29-murmuration/murmuration.mp4"></video>
+    <div class="links">
+      <a class="play" href="projects/2026-12-29-murmuration/index.html">Play (JS)</a>
+      <a class="play alt" href="projects/2026-12-29-murmuration/blood/web/index.html">Play (Blood)</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Alchemy Sandbox</h2>
+    <p class="date">2026-12-30</p>
+    <p class="blurb">A 320×200 falling-sand world of sand, water, oil, fire, smoke, steam, stone, plants, and wood.</p>
+    <video autoplay muted loop playsinline poster="projects/2026-12-30-falling-sand/shot-1.png" src="projects/2026-12-30-falling-sand/demo.mp4"></video>
+    <div class="links">
+      <a class="play" href="projects/2026-12-30-falling-sand/index.html">Play (JS)</a>
+      <a class="play alt" href="projects/2026-12-30-falling-sand/blood/web/index.html">Play (Blood)</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Midnight Fireworks</h2>
+    <p class="date">2026-12-31</p>
+    <p class="blurb">New Year’s Eve fireworks: tap to launch, drag for a volley, countdown into a finale that spells 2027.</p>
+    <video autoplay muted loop playsinline poster="projects/2026-12-31-midnight-fireworks/shot1.png" src="projects/2026-12-31-midnight-fireworks/clip.mp4"></video>
+    <div class="links">
+      <a class="play" href="projects/2026-12-31-midnight-fireworks/index.html">Play (JS)</a>
+      <a class="play alt" href="projects/2026-12-31-midnight-fireworks/blood/web/index.html">Play (Blood)</a>
+    </div>
+  </section>
+
+  <footer>Open a project, then click, drag, or tap. Blood builds load WebAssembly from the same folder as their host page.</footer>
+</main>
+</body>
+</html>
