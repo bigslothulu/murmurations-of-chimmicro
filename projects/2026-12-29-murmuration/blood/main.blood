@@ -12,6 +12,7 @@ pub struct State {
     pub ready: bool
     pub sky_w: f32
     pub sky_h: f32
+    pub dpr: f32
 }
 
 @derive(Eq)
@@ -33,12 +34,14 @@ pub fn init(move _p: Props) -> State {
         ready: false,
         sky_w: 0.0,
         sky_h: 0.0,
+        dpr: 1.0,
     }
 }
 
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame({ fe => Msg.Tick(fe) })
     sub.window_resize({ r => Msg.Resize(r) })
+    sub.resize("cv", web.Target.Select("#cv"), { r => Msg.Resize(r) })
 }
 
 priv fn draw_hawk(mut c: web.Canvas2d, h: Hawk, scale: f32, time: f32) {
@@ -77,12 +80,21 @@ priv fn draw_hawk(mut c: web.Canvas2d, h: Hawk, scale: f32, time: f32) {
 }
 
 @overflow(wrap)
+priv fn map_pointer(ev: web.PointerEvent, sim_w: f32, sim_h: f32) -> (f32, f32) {
+    let x = if ev.width > 0.0 { ev.local_x * (sim_w / ev.width) } else { ev.local_x }
+    let y = if ev.height > 0.0 { ev.local_y * (sim_h / ev.height) } else { ev.local_y }
+    (x, y)
+}
+
 priv fn paint(mut s: State, mut cmds: web.Cmds<Msg>) {
     let f = s.flock
     let c = web.Canvas2d.new()
-    c.size(f.w, f.h, 1.0)
+    c.size(f.w, f.h, s.dpr)
     if s.sky_w != f.w || s.sky_h != f.h {
-        c.offscreen_begin(1u32, f.w.to_u32(), f.h.to_u32())
+        let bw = std.f32.max(1.0, (f.w * s.dpr).round()).to_u32()
+        let bh = std.f32.max(1.0, (f.h * s.dpr).round()).to_u32()
+        c.offscreen_begin(1u32, bw, bh)
+        c.scale(s.dpr, s.dpr)
         paint_sky(f, mut c)
         c.offscreen_end()
         s.sky_w = f.w
@@ -224,18 +236,26 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             paint(mut s, mut cmds)
         }
         .Resize(r) => {
-            if !s.ready || std.f32.abs(r.width - s.flock.w) > 2.0 || std.f32.abs(r.height - s.flock.h) > 2.0 {
+            let dpr = std.f32.clamp(if r.dpr > 0.0 { r.dpr } else { 1.0 }, 1.0, 2.0)
+            let w = std.f32.max(1.0, r.width)
+            let h = std.f32.max(1.0, r.height)
+            if !s.ready || std.f32.abs(w - s.flock.w) > 1.0 || std.f32.abs(h - s.flock.h) > 1.0 || std.f32.abs(dpr - s.dpr) > 0.01 {
                 let seed = s.flock.seed
-                s.flock = Flock.new(std.f32.max(1.0, r.width), std.f32.max(1.0, r.height), seed)
+                s.flock = Flock.new(w, h, seed)
+                s.dpr = dpr
+                s.sky_w = 0.0
+                s.sky_h = 0.0
                 s.ready = true
             }
         }
         .Down(ev) => {
             let pred = s.mode_predator || ev.shift
-            s.flock.place(ev.local_x, ev.local_y, pred)
+            let (x, y) = map_pointer(ev, s.flock.w, s.flock.h)
+            s.flock.place(x, y, pred)
         }
         .Menu(ev) => {
-            s.flock.place(ev.local_x, ev.local_y, true)
+            let (x, y) = map_pointer(ev, s.flock.w, s.flock.h)
+            s.flock.place(x, y, true)
             cmds.prevent_default()
         }
         .Mode(p) => { s.mode_predator = p }

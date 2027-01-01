@@ -17,6 +17,7 @@ pub struct State {
     pub drag_t: f32
     pub demo: bool
     pub demo_i: u32
+    pub dpr: f32
 }
 
 @derive(Eq)
@@ -34,13 +35,14 @@ pub enum Msg {
 pub fn init(move _p: Props) -> State {
     State {
         show: Show.new(1280.0, 720.0), fps: 0.0, frames: 0u32, fps_t: 0.0, count_t: 0.0, finale_t: 0.0,
-        status: "Make a wish", dragging: false, drag_x: 0.0, drag_y: 0.0, drag_t: 0.0, demo: false, demo_i: 0u32,
+        status: "Make a wish", dragging: false, drag_x: 0.0, drag_y: 0.0, drag_t: 0.0, demo: false, demo_i: 0u32, dpr: 1.0,
     }
 }
 
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame({ fe => Msg.Tick(fe) })
     sub.window_resize({ r => Msg.Resize(r) })
+    sub.resize("cv", web.Target.Select("#cv"), { r => Msg.Resize(r) })
 }
 
 priv fn boom(s: State, mut cmds: web.Cmds<Msg>, x: f32) {
@@ -82,6 +84,12 @@ priv fn launch_at(mut s: State, x: f32, y: f32, volley: bool) {
 priv fn scenery_rand(seed: u32) -> (u32, f32) {
     let s = seed * 1664525u32 + 1013904223u32
     (s, s.to_f32() / 4294967296.0)
+}
+
+priv fn map_pointer(ev: web.PointerEvent, sim_w: f32, sim_h: f32) -> (f32, f32) {
+    let x = if ev.width > 0.0 { ev.local_x * (sim_w / ev.width) } else { ev.local_x }
+    let y = if ev.height > 0.0 { ev.local_y * (sim_h / ev.height) } else { ev.local_y }
+    (x, y)
 }
 
 priv fn paint_scenery(s: State, mut c: web.Canvas2d) {
@@ -228,7 +236,7 @@ priv fn paint_scenery(s: State, mut c: web.Canvas2d) {
 priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
     let sh = s.show
     let c = web.Canvas2d.new()
-    c.size(sh.w, sh.h, 1.0)
+    c.size(sh.w, sh.h, s.dpr)
     paint_scenery(s, mut c)
     c.composite("lighter")
     for i in 0u64..MAX {
@@ -350,6 +358,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Resize(r) => {
             s.show.w = std.f32.max(1.0, r.width)
             s.show.h = std.f32.max(1.0, r.height)
+            s.dpr = std.f32.clamp(if r.dpr > 0.0 { r.dpr } else { 1.0 }, 1.0, 2.0)
             s.show.scale = std.f32.clamp(std.f32.min(s.show.w / 1280.0, s.show.h / 720.0), 0.45, 1.6)
         }
         .Down(ev) => {
@@ -357,17 +366,19 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.demo = false
             s.status = "Make a wish"
             s.dragging = true
-            s.drag_x = ev.local_x
-            s.drag_y = ev.local_y
+            let (x, y) = map_pointer(ev, s.show.w, s.show.h)
+            s.drag_x = x
+            s.drag_y = y
             s.drag_t = s.show.time
-            launch_at(mut s, ev.local_x, ev.local_y, false)
+            launch_at(mut s, x, y, false)
             cmds.set_pointer_capture(web.Target.Select("#cv"), ev.pointer_id)
             cmds.prevent_default()
         }
         .Move(ev) => {
             if s.dragging {
-                let dx = ev.local_x - s.drag_x
-                let dy = ev.local_y - s.drag_y
+                let (mx, my) = map_pointer(ev, s.show.w, s.show.h)
+                let dx = mx - s.drag_x
+                let dy = my - s.drag_y
                 let dist = std.f32.hypot(dx, dy)
                 let spacing = std.f32.clamp(std.f32.min(s.show.w, s.show.h) * 0.065, 28.0, 65.0)
                 if dist >= spacing && s.show.time - s.drag_t >= 0.055 {
@@ -378,8 +389,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                         launch_at(mut s, s.drag_x + dx * u, s.drag_y + dy * u, true)
                         i += 1
                     }
-                    s.drag_x = ev.local_x
-                    s.drag_y = ev.local_y
+                    s.drag_x = mx
+                    s.drag_y = my
                     s.drag_t = s.show.time
                     s.show.idle = 0.0
                 }

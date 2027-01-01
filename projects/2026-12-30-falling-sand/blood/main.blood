@@ -20,6 +20,9 @@ pub struct State {
     pub fps_t: f32
     pub caption: str
     pub frame_ms: f32
+    pub css_w: f32
+    pub css_h: f32
+    pub dpr: f32
 }
 
 @derive(Eq)
@@ -35,6 +38,7 @@ pub enum Msg {
     Demo
     Brush(f32)
     BrushText(str)
+    Resize(web.ResizeEvent)
 }
 
 pub fn init(move _p: Props) -> State {
@@ -55,20 +59,27 @@ pub fn init(move _p: Props) -> State {
         fps_t: 0.0,
         caption: "",
         frame_ms: 0.0,
+        css_w: 320.0,
+        css_h: 200.0,
+        dpr: 1.0,
     }
 }
 
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame({ fe => Msg.Tick(fe) })
     sub.window_key("keys", web.WindowKeyOptions {}, { move ev => Msg.Key(ev) })
+    sub.resize("cv", web.Target.Select("#cv"), { r => Msg.Resize(r) })
 }
 
 priv fn paint_now(mut s: State, mut cmds: web.Cmds<Msg>) {
     s.world.render_rgba(mut s.pixels)
     let c = web.Canvas2d.new()
-    c.size(320.0, 200.0, 1.0)
+    c.size(s.css_w, s.css_h, s.dpr)
     c.smoothing(false)
+    c.offscreen_begin(2u32, 320u32, 200u32)
     c.put_rgba(0u32, 0u32, 320u32, 200u32, s.pixels.view_of())
+    c.offscreen_end()
+    c.draw_offscreen(2u32, 0.0, 0.0, s.css_w, s.css_h)
     cmds.canvas2d("#cv", c.to_vec())
 }
 
@@ -219,6 +230,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             }
         }
         .Up(_ev) => { s.painting = false }
+        .Resize(r) => {
+            s.css_w = std.f32.max(1.0, r.width)
+            s.css_h = std.f32.max(1.0, r.height)
+            s.dpr = std.f32.clamp(if r.dpr > 0.0 { r.dpr } else { 1.0 }, 1.0, 2.0)
+        }
         .Key(ev) => {
             if ev.key.key == " " { s.paused = !s.paused }
             else if ev.key.key == "1" { s.selected = SAND }
