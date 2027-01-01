@@ -31,6 +31,7 @@
   .blurb { margin: 0 0 12px; font: 15px/1.45 system-ui, sans-serif; color: #efe4d4; }
   .player { position: relative; }
   video { display: block; width: 100%; border-radius: 12px 12px 0 0; background: #0b0914; aspect-ratio: 16 / 9; object-fit: cover; cursor: pointer; }
+  video.coral { aspect-ratio: 1 / 1; object-fit: contain; background: #030c24; }
   .controls {
     display: flex; align-items: center; gap: 8px;
     padding: 8px;
@@ -130,7 +131,7 @@
     <p class="date">2027-01-01</p>
     <p class="blurb">A Gray-Scott reaction-diffusion garden: plant seeds and watch coral rings, zebra stripes, spots, and worms grow.</p>
     <div class="player">
-      <video muted loop playsinline preload="none" poster="projects/2027-01-01-coral-garden/poster.jpg" data-src="projects/2027-01-01-coral-garden/clip.mp4" data-audio="none"></video>
+      <video class="coral" muted loop playsinline preload="none" poster="projects/2027-01-01-coral-garden/poster.jpg" data-src="projects/2027-01-01-coral-garden/clip.mp4" data-audio="none"></video>
       <div class="controls">
         <button type="button" class="toggle-play" aria-label="Play Coral Garden video">Play</button>
         <button type="button" class="toggle-mute" aria-label="Unmute Coral Garden video" aria-pressed="true" disabled title="No sound in this clip">Muted</button>
