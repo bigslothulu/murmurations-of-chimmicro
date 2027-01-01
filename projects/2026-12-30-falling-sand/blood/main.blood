@@ -1,0 +1,279 @@
+namespace alchemy
+
+@derive(Default, web.Wire)
+pub struct Props {}
+
+pub struct State {
+    pub world: World
+    pub selected: u8
+    pub brush: f32
+    pub paused: bool
+    pub demo: bool
+    pub demo_tick: u64
+    pub painting: bool
+    pub paint_erase: bool
+    pub px: i32
+    pub py: i32
+    pub pixels: Vec<u8>
+    pub fps: f32
+    pub frames: u32
+    pub fps_t: f32
+}
+
+@derive(Eq)
+pub enum Msg {
+    Tick(web.FrameEvent)
+    Down(web.PointerEvent)
+    Move(web.PointerEvent)
+    Up(web.PointerEvent)
+    Key(web.WindowKeyEvent)
+    Pick(u8)
+    Pause
+    Clear
+    Demo
+    Brush(f32)
+}
+
+pub fn init(move _p: Props) -> State {
+    State {
+        world: World.new(0x51A7C3u64),
+        selected: SAND,
+        brush: 8.0,
+        paused: false,
+        demo: false,
+        demo_tick: 0u64,
+        painting: false,
+        paint_erase: false,
+        px: 0i32,
+        py: 0i32,
+        pixels: Vec.filled<u8>(N * 4u64, 0u8),
+        fps: 0.0,
+        frames: 0u32,
+        fps_t: 0.0,
+    }
+}
+
+pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.animation_frame({ fe => Msg.Tick(fe) })
+    sub.window_key("keys", web.WindowKeyOptions {}, { move ev => Msg.Key(ev) })
+}
+
+priv fn paint_now(mut s: State, mut cmds: web.Cmds<Msg>) {
+    s.world.render_rgba(mut s.pixels)
+    let c = web.Canvas2d.new()
+    c.size(320.0, 200.0, 1.0)
+    c.smoothing(false)
+    c.put_rgba(0u32, 0u32, 320u32, 200u32, s.pixels.view_of())
+    cmds.canvas2d("#cv", c.to_vec())
+}
+
+priv fn demo_step(mut s: State) {
+    let t = s.demo_tick
+    if t == 0u64 {
+        for x in 0u64..W {
+            for y in 190u64..200u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+        for y in 120u64..181u64 {
+            for x in 16u64..21u64 { s.world.set_cell(y * W + x, STONE) }
+            for x in 214u64..219u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+        for x in 16u64..219u64 {
+            for y in 176u64..181u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+    }
+    if t == 18u64 {
+        for y in 145u64..188u64 {
+            for x in 239u64..244u64 { s.world.set_cell(y * W + x, STONE) }
+            for x in 303u64..308u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+        for x in 239u64..308u64 {
+            for y in 183u64..188u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+        for y in 42u64..77u64 {
+            for x in 259u64..265u64 { s.world.set_cell(y * W + x, STONE) }
+            for x in 294u64..299u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+        for x in 259u64..299u64 {
+            for y in 42u64..47u64 { s.world.set_cell(y * W + x, STONE) }
+        }
+    }
+    if t >= 30u64 && t < 70u64 && (t % 4u64) == 0u64 {
+        let k = (t - 30u64) / 4u64
+        if k < 8u64 {
+            let y = 174u64 - (k + 1u64) * 4u64
+            for yy in y..(y + 4u64) {
+                for x in 21u64..214u64 {
+                    let i = yy * W + x
+                    if s.world.cells[i] == EMPTY { s.world.set_cell(i, WATER) }
+                }
+            }
+        }
+    }
+    if t == 81u64 {
+        for y in 134u64..142u64 {
+            for x in 21u64..214u64 {
+                let i = y * W + x
+                if s.world.cells[i] == EMPTY { s.world.set_cell(i, OIL) }
+            }
+        }
+        for y in 151u64..157u64 {
+            for x in 244u64..303u64 {
+                let i = y * W + x
+                if s.world.cells[i] == EMPTY { s.world.set_cell(i, OIL) }
+            }
+        }
+    }
+    if t == 99u64 {
+        for y in 91u64..126u64 {
+            for x in 166u64..170u64 { s.world.set_cell(y * W + x, WOOD) }
+            for x in 202u64..206u64 { s.world.set_cell(y * W + x, WOOD) }
+        }
+        for y in 120u64..124u64 {
+            for x in 163u64..209u64 { s.world.set_cell(y * W + x, WOOD) }
+        }
+        for y in 124u64..176u64 {
+            for x in 166u64..169u64 { s.world.set_cell(y * W + x, WOOD) }
+            for x in 203u64..206u64 { s.world.set_cell(y * W + x, WOOD) }
+        }
+        s.world.paint(48, 173, PLANT, 2.0, true)
+        s.world.paint(78, 173, PLANT, 2.0, true)
+        s.world.paint(100, 173, PLANT, 2.0, true)
+        s.world.paint(254, 177, PLANT, 2.0, true)
+        s.world.paint(283, 177, PLANT, 2.0, true)
+    }
+    if t >= 120u64 && t < 1080u64 {
+        for _k in 0u64..3u64 {
+            let x = 32u64 + (s.world.rand() * 10.0).to_u64()
+            let y = 4u64 + (s.world.rand() * 3.0).to_u64()
+            if x < W {
+                let i = y * W + x
+                if s.world.cells[i] == EMPTY { s.world.set_cell(i, SAND) }
+            }
+        }
+    }
+    if t == 312u64 {
+        for y in 112u64..146u64 {
+            for x in 88u64..102u64 {
+                let i = y * W + x
+                if flammable(s.world.cells[i]) { s.world.ignite(i.to_i32()) }
+                else if s.world.cells[i] == EMPTY && y > 119u64 { s.world.set_cell(i, FIRE) }
+            }
+        }
+    }
+    s.demo_tick += 1u64
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match msg {
+        .Tick(fe) => {
+            s.fps_t += fe.dt_ms
+            s.frames += 1u32
+            if s.fps_t >= 500.0 {
+                s.fps = s.frames.to_f32() * 1000.0 / s.fps_t
+                s.frames = 0u32
+                s.fps_t = 0.0
+            }
+            if !s.paused {
+                if s.demo { demo_step(mut s) }
+                if s.painting {
+                    let kind = if s.paint_erase { EMPTY } else { s.selected }
+                    s.world.paint(s.px, s.py, kind, s.brush / 2.0, false)
+                }
+                s.world.step()
+            }
+            paint_now(mut s, mut cmds)
+        }
+        .Down(ev) => {
+            s.painting = true
+            s.paint_erase = ev.button == 2u8
+            s.px = (ev.local_x / ev.width * 320.0).to_i32()
+            s.py = (ev.local_y / ev.height * 200.0).to_i32()
+            let kind = if s.paint_erase { EMPTY } else { s.selected }
+            s.world.paint(s.px, s.py, kind, s.brush / 2.0, false)
+            cmds.set_pointer_capture(web.Target.Select("#cv"), ev.pointer_id)
+            cmds.prevent_default()
+        }
+        .Move(ev) => {
+            if s.painting {
+                s.px = (ev.local_x / ev.width * 320.0).to_i32()
+                s.py = (ev.local_y / ev.height * 200.0).to_i32()
+                let kind = if s.paint_erase { EMPTY } else { s.selected }
+                s.world.paint(s.px, s.py, kind, s.brush / 2.0, false)
+            }
+        }
+        .Up(_ev) => { s.painting = false }
+        .Key(ev) => {
+            if ev.key.key == " " { s.paused = !s.paused }
+            else if ev.key.key == "1" { s.selected = SAND }
+            else if ev.key.key == "2" { s.selected = WATER }
+            else if ev.key.key == "3" { s.selected = OIL }
+            else if ev.key.key == "4" { s.selected = FIRE }
+            else if ev.key.key == "5" { s.selected = SMOKE }
+            else if ev.key.key == "6" { s.selected = STEAM }
+            else if ev.key.key == "7" { s.selected = STONE }
+            else if ev.key.key == "8" { s.selected = PLANT }
+            else if ev.key.key == "9" { s.selected = WOOD }
+            else if ev.key.key == "0" { s.selected = EMPTY }
+        }
+        .Pick(t) => { s.selected = t }
+        .Pause => { s.paused = !s.paused }
+        .Clear => {
+            s.demo = false
+            s.world.clear()
+        }
+        .Demo => {
+            s.world.clear()
+            s.paused = false
+            s.demo = true
+            s.demo_tick = 0u64
+        }
+        .Brush(v) => { s.brush = v }
+    }
+}
+
+priv fn mat_btn(mut v: web.View<Msg>, key: str, label: str, t: u8, selected: u8) {
+    let cls = if selected == t { "swatch on" } else { "swatch" }
+    v.button(key, label, Msg.Pick(t), web.ButtonOptions { class: cls })
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.el("main", web.Attrs { class: "wrap" }) { mut v =>
+        v.el("header", web.Attrs {}) { mut v =>
+            v.el("h1", web.Attrs {}) { mut v => v.text("Alchemy Sandbox") }
+            v.el("p", web.Attrs { class: "sub" }) { mut v =>
+                v.text("${s.world.count_particles()} particles · ${s.fps.to_u32()} FPS · Blood")
+            }
+        }
+        v.el("canvas", web.Attrs { id: "cv", class: "scene", label: "Alchemy sandbox simulation canvas" }) { mut v =>
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true }, { ev => .Some(Msg.Down(ev)) })
+            v.on(web.POINTER_MOVE, web.Listen {}, { ev => .Some(Msg.Move(ev)) })
+            v.on(web.POINTER_UP, web.Listen {}, { ev => .Some(Msg.Up(ev)) })
+        }
+        v.el("div", web.Attrs { class: "palette" }) { mut v =>
+            mat_btn(mut v, "sand", "Sand", SAND, s.selected)
+            mat_btn(mut v, "water", "Water", WATER, s.selected)
+            mat_btn(mut v, "oil", "Oil", OIL, s.selected)
+            mat_btn(mut v, "fire", "Fire", FIRE, s.selected)
+            mat_btn(mut v, "smoke", "Smoke", SMOKE, s.selected)
+            mat_btn(mut v, "steam", "Steam", STEAM, s.selected)
+            mat_btn(mut v, "stone", "Stone", STONE, s.selected)
+            mat_btn(mut v, "plant", "Plant", PLANT, s.selected)
+            mat_btn(mut v, "wood", "Wood", WOOD, s.selected)
+            mat_btn(mut v, "erase", "Erase", EMPTY, s.selected)
+        }
+        v.el("div", web.Attrs { class: "actions" }) { mut v =>
+            v.button("pause", if s.paused { "Resume" } else { "Pause" }, Msg.Pause, web.ButtonOptions {})
+            v.button("clear", "Clear", Msg.Clear, web.ButtonOptions {})
+            v.button("demo", "Run demo", Msg.Demo, web.ButtonOptions {})
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("alchemy", init, draw, on).listen(listen)
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_prod(app(), op, h, arg, input, mut out)
+}

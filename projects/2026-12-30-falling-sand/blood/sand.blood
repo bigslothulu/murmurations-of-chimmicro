@@ -1,0 +1,514 @@
+namespace alchemy
+
+pub const W: u64 = 320u64
+pub const H: u64 = 200u64
+pub const N: u64 = 64000u64
+
+pub const EMPTY: u8 = 0u8
+pub const SAND: u8 = 1u8
+pub const WATER: u8 = 2u8
+pub const OIL: u8 = 3u8
+pub const FIRE: u8 = 4u8
+pub const SMOKE: u8 = 5u8
+pub const STONE: u8 = 6u8
+pub const PLANT: u8 = 7u8
+pub const WOOD: u8 = 8u8
+pub const STEAM: u8 = 9u8
+
+pub struct World {
+    pub cells: Vec<u8>
+    pub life: Vec<u16>
+    pub shade: Vec<u8>
+    pub stamp: Vec<u32>
+    pub tick: u32
+    pub seed: u32
+}
+
+@overflow(wrap)
+priv fn mulberry(seed: u32) -> (u32, f32) {
+    let s = seed + 0x6D2B79F5u32
+    let t0 = (s ^ (s >> 15u32)) * (s | 1u32)
+    let t1 = t0 ^ (t0 + (t0 ^ (t0 >> 7u32)) * (t0 | 61u32))
+    let u = (t1 ^ (t1 >> 14u32))
+    (s, u.to_f32() / 4294967296.0)
+}
+
+pub fn World.new(seed: u64) -> World {
+    let cells = Vec.filled<u8>(N, EMPTY)
+    let life = Vec.filled<u16>(N, 0u16)
+    let shade = Vec.filled<u8>(N, 0u8)
+    let stamp = Vec.filled<u32>(N, 0u32)
+    let w = World { cells, life, shade, stamp, tick: 0u32, seed: seed.to_u32() }
+    for i in 0u64..N { w.shade[i] = (w.rand() * 255.0).to_u8() }
+    w
+}
+
+pub fn World.idx(_w: World, x: u64, y: u64) -> u64 { y * W + x }
+
+pub fn World.rand(mut w: World) -> f32 {
+    let (s, u) = mulberry(w.seed)
+    w.seed = s
+    u
+}
+
+pub fn World.ri(mut w: World, a: i32, b: i32) -> i32 {
+    let span = (b - a + 1).to_f32()
+    a + (w.rand() * span).to_i32()
+}
+
+pub fn flammable(t: u8) -> bool { t == OIL || t == PLANT || t == WOOD }
+
+pub fn gas(t: u8) -> bool { t == EMPTY || t == SMOKE || t == STEAM || t == FIRE }
+
+pub fn World.at(_w: World, x: i32, y: i32) -> i32 {
+    if x < 0 || y < 0 || x >= W.to_i32() || y >= H.to_i32() { -1 } else { y * W.to_i32() + x }
+}
+
+pub fn World.get(w: World, x: i32, y: i32) -> u8 {
+    let i = w.at(x, y)
+    if i < 0 { STONE } else { w.cells[i.to_u64()] }
+}
+
+pub fn World.set_cell(mut w: World, i: u64, type_: u8) {
+    w.cells[i] = type_
+    w.shade[i] = (w.rand() * 255.0).to_u8()
+    w.stamp[i] = w.tick
+    match type_ {
+        FIRE => w.life[i] = w.ri(20, 44).to_u16(),
+        SMOKE => w.life[i] = w.ri(65, 150).to_u16(),
+        STEAM => w.life[i] = w.ri(90, 190).to_u16(),
+        _ => w.life[i] = 0u16,
+    }
+}
+
+pub fn World.move_cell(mut w: World, a: u64, b: u64) -> u64 {
+    let c = w.cells[a]
+    let l = w.life[a]
+    let s = w.shade[a]
+    w.cells[a] = w.cells[b]
+    w.life[a] = w.life[b]
+    w.shade[a] = w.shade[b]
+    w.cells[b] = c
+    w.life[b] = l
+    w.shade[b] = s
+    w.stamp[a] = w.tick
+    w.stamp[b] = w.tick
+    b
+}
+
+pub fn World.ignite(mut w: World, i: i32) {
+    if i < 0 { return }
+    let u = i.to_u64()
+    if w.life[u] != 0u16 { return }
+    match w.cells[u] {
+        OIL => w.life[u] = w.ri(65, 135).to_u16(),
+        PLANT => w.life[u] = w.ri(45, 100).to_u16(),
+        WOOD => w.life[u] = w.ri(150, 300).to_u16(),
+        _ => {},
+    }
+}
+
+priv fn World.sink(mut w: World, i: u64, x: i32, y: i32, type_: u8) -> i32 {
+    if x < 0 || x >= W.to_i32() || y < 0 || y >= H.to_i32() { return -1 }
+    let j = (y.to_u64() * W) + x.to_u64()
+    let t = w.cells[j]
+    if gas(t) {
+        if t == FIRE && type_ == WATER {
+            w.set_cell(j, STEAM)
+            if w.rand() < 0.35 {
+                w.set_cell(i, STEAM)
+                return i.to_i32()
+            }
+        }
+        w.move_cell(i, j)
+        return j.to_i32()
+    }
+    if (type_ == SAND && (t == WATER || t == OIL)) || (type_ == WATER && t == OIL) {
+        if w.stamp[j] == w.tick && w.rand() < 0.65 { return -1 }
+        w.move_cell(i, j)
+        return j.to_i32()
+    }
+    -1
+}
+
+priv fn World.fall(mut w: World, i: u64, x: i32, y: i32, type_: u8, dir: i32) -> i32 {
+    let j = w.sink(i, x, y + 1, type_)
+    if j >= 0 { return j }
+    let j2 = w.sink(i, x + dir, y + 1, type_)
+    if j2 >= 0 { return j2 }
+    w.sink(i, x - dir, y + 1, type_)
+}
+
+priv fn World.level_liquid(mut w: World, i: u64, x: i32, y: i32, type_: u8, dir: i32) -> bool {
+    if y < 1 || !gas(w.cells[i - W]) { return false }
+    for attempt in 0u64..2u64 {
+        let d = if attempt == 0u64 { dir } else { 0 - dir }
+        for k in 1i32..=20i32 {
+            let nx = x + d * k
+            if nx < 0 || nx >= W.to_i32() { break }
+            let j = y.to_u64() * W + nx.to_u64()
+            let t = w.cells[j]
+            if !gas(w.cells[j - W]) { break }
+            if gas(t) {
+                let dest = j
+                for depth in 1u64..=3u64 {
+                    if y.to_u64() + depth >= H { break }
+                    if !gas(w.cells[dest + W]) { break }
+                    dest += W
+                }
+                if type_ == WATER && w.cells[dest] == FIRE { w.set_cell(dest, STEAM) }
+                w.move_cell(i, dest)
+                return true
+            }
+            if type_ == WATER && t == OIL {
+                w.move_cell(i, j)
+                return true
+            }
+            if t == type_ { continue }
+            if type_ == OIL && t == WATER { continue }
+            break
+        }
+    }
+    false
+}
+
+priv fn World.liquid(mut w: World, i: u64, x: i32, y: i32, type_: u8, dir: i32, dispersion: i32) {
+    if w.fall(i, x, y, type_, dir) >= 0 { return }
+    if w.level_liquid(i, x, y, type_, dir) { return }
+    if y > 0 && w.cells[i - W] == type_ && w.rand() < (if type_ == WATER { 0.5 } else { 0.2 }) {
+        let range = if type_ == WATER { 16 } else { 8 }
+        for attempt in 0u64..2u64 {
+            let d = if attempt == 0u64 { dir } else { 0 - dir }
+            for k in 1i32..=range {
+                let nx = x + d * k
+                if nx < 0 || nx >= W.to_i32() { break }
+                let j = y.to_u64() * W + nx.to_u64()
+                let t = w.cells[j]
+                if t == type_ { continue }
+                if gas(t) && w.stamp[j] != w.tick {
+                    if type_ == WATER && t == FIRE { w.set_cell(j, STEAM) }
+                    w.move_cell(i, j)
+                    return
+                }
+                break
+            }
+        }
+    }
+    let chosen = dir
+    for k in 1i32..=dispersion {
+        let a = x + dir * k
+        let b = x - dir * k
+        let ga = w.get(a, y)
+        let gb = w.get(b, y)
+        if gas(ga) && gas(w.get(a, y + 1)) { chosen = dir; break }
+        if gas(gb) && gas(w.get(b, y + 1)) { chosen = 0 - dir; break }
+        if !gas(ga) && !gas(gb) { break }
+    }
+    for attempt in 0u64..2u64 {
+        let d = if attempt == 0u64 { chosen } else { 0 - chosen }
+        let dest = -1i32
+        for k in 1i32..=dispersion {
+            let nx = x + d * k
+            if nx < 0 || nx >= W.to_i32() { break }
+            let j = y.to_u64() * W + nx.to_u64()
+            let t = w.cells[j]
+            if !(t == EMPTY || t == SMOKE || t == STEAM || t == FIRE) { break }
+            if w.stamp[j] != w.tick { dest = j.to_i32() }
+            if gas(w.get(nx, y + 1)) { break }
+        }
+        if dest >= 0 {
+            if type_ == WATER && w.cells[dest.to_u64()] == FIRE { w.set_cell(dest.to_u64(), STEAM) }
+            w.move_cell(i, dest.to_u64())
+            return
+        }
+    }
+}
+
+priv fn World.burn(mut w: World, i: u64, x: i32, y: i32, type_: u8) -> bool {
+    let nx = [1i32, -1i32, 0i32, 0i32, 1i32, -1i32, 1i32, -1i32]
+    let ny = [0i32, 0i32, 1i32, -1i32, -1i32, -1i32, 1i32, 1i32]
+    for k in 0u64..8u64 {
+        let n = w.at(x + nx[k], y + ny[k])
+        if n < 0 { continue }
+        let u = n.to_u64()
+        let t = w.cells[u]
+        if flammable(t) && w.life[u] == 0u16 {
+            let p = if t == OIL { 0.16 } else if t == PLANT { 0.10 } else { 0.045 }
+            let chance = if k < 4u64 { p } else { p * 0.45 }
+            if w.rand() < chance { w.ignite(n) }
+        } else if t == WATER {
+            if type_ != OIL && w.rand() < 0.001 {
+                w.set_cell(u, STEAM)
+                w.life[i] = 0u16
+                return false
+            } else if type_ == OIL && ny[k] == 1 && w.rand() < 0.0025 {
+                w.set_cell(u, STEAM)
+            }
+        }
+    }
+    if w.life[i] > 0u16 { w.life[i] -= 1u16 }
+    if w.life[i] == 0u16 {
+        let r = w.rand()
+        w.set_cell(i, if r < 0.35 { FIRE } else if r < 0.72 { SMOKE } else { EMPTY })
+        return false
+    }
+    if w.rand() < (if type_ == WOOD { 0.40 } else { 0.48 }) {
+        let dx = w.ri(-1, 1)
+        let n = w.at(x + dx, y - 1)
+        if n >= 0 {
+            let u = n.to_u64()
+            if w.cells[u] == EMPTY || w.cells[u] == SMOKE { w.set_cell(u, FIRE) }
+        }
+    }
+    if w.rand() < 0.035 {
+        let n = w.at(x + w.ri(-1, 1), y - 1)
+        if n >= 0 && w.cells[n.to_u64()] == EMPTY { w.set_cell(n.to_u64(), SMOKE) }
+    }
+    true
+}
+
+priv fn World.rise(mut w: World, i: u64, x: i32, y: i32, type_: u8, dir: i32) {
+    if w.life[i] > 0u16 { w.life[i] -= 1u16 }
+    if w.life[i] == 0u16 {
+        if type_ == FIRE { w.set_cell(i, if w.rand() < 0.32 { SMOKE } else { EMPTY }) }
+        else if type_ == STEAM && w.rand() < 0.12 { w.set_cell(i, WATER) }
+        else { w.set_cell(i, EMPTY) }
+        return
+    }
+    if type_ == FIRE {
+        for k in 0u64..5u64 {
+            let dx = if k == 0u64 { 0 } else if k == 1u64 { -1 } else if k == 2u64 { 1 } else if k == 3u64 { 0 } else { w.ri(-1, 1) }
+            let dy = if k == 0u64 { -1 } else if k == 3u64 { 1 } else if k == 4u64 { w.ri(-1, 1) } else { 0 }
+            let n = w.at(x + dx, y + dy)
+            if n < 0 { continue }
+            let u = n.to_u64()
+            let t = w.cells[u]
+            if t == WATER {
+                w.set_cell(u, STEAM)
+                w.set_cell(i, if w.rand() < 0.5 { STEAM } else { EMPTY })
+                return
+            }
+            if flammable(t) {
+                let p = if t == OIL { 0.65 } else if t == PLANT { 0.4 } else { 0.16 }
+                if w.rand() < p { w.ignite(n) }
+            }
+        }
+    }
+    let up = y - 1
+    let drift = if w.rand() < 0.5 { dir } else { 0 - dir }
+    if type_ != FIRE && w.rand() < 0.35 { return }
+    let order_a = w.rand() < 0.65
+    let c0x = if order_a { x } else { x + drift }
+    let c1x = if order_a { x + drift } else { x }
+    let c2x = if order_a { x - drift } else { x - drift }
+    let xs = [c0x, c1x, c2x]
+    for k in 0u64..3u64 {
+        let nx = xs[k]
+        if up < 0 && nx >= 0 && nx < W.to_i32() {
+            w.set_cell(i, EMPTY)
+            return
+        }
+        let n = w.at(nx, up)
+        if n < 0 { continue }
+        let u = n.to_u64()
+        let t = w.cells[u]
+        if t == EMPTY || (type_ == FIRE && (t == SMOKE || t == STEAM)) {
+            if w.stamp[u] == w.tick { continue }
+            w.move_cell(i, u)
+            return
+        }
+    }
+    if w.rand() < 0.6 {
+        for d in [dir, 0 - dir] {
+            let n = w.at(x + d, y)
+            if n >= 0 {
+                let u = n.to_u64()
+                if w.cells[u] == EMPTY && w.stamp[u] != w.tick {
+                    w.move_cell(i, u)
+                    return
+                }
+            }
+        }
+    }
+}
+
+pub fn World.step(mut w: World) {
+    w.tick += 1u32
+    let dir = if (w.tick & 1u32) != 0u32 { 1i32 } else { -1i32 }
+    let y = H
+    while y > 0u64 {
+        y -= 1u64
+        for k in 0u64..W {
+            let x = if dir > 0 { k } else { W - 1u64 - k }
+            let i = y * W + x
+            let t = w.cells[i]
+            if t == EMPTY || t == STONE || w.stamp[i] == w.tick { continue }
+            w.stamp[i] = w.tick
+            let d = if w.rand() < 0.5 { 1 } else { -1 }
+            if flammable(t) && w.life[i] > 0u16 {
+                if !w.burn(i, x.to_i32(), y.to_i32(), t) { continue }
+            }
+            match w.cells[i] {
+                SAND => { let _ = w.fall(i, x.to_i32(), y.to_i32(), SAND, d) },
+                WATER => w.liquid(i, x.to_i32(), y.to_i32(), WATER, d, 5),
+                OIL => w.liquid(i, x.to_i32(), y.to_i32(), OIL, d, 3),
+                FIRE => w.rise(i, x.to_i32(), y.to_i32(), FIRE, d),
+                SMOKE => w.rise(i, x.to_i32(), y.to_i32(), SMOKE, d),
+                STEAM => w.rise(i, x.to_i32(), y.to_i32(), STEAM, d),
+                PLANT => {
+                    if w.life[i] == 0u16 && w.rand() < 0.035 {
+                        let q = w.ri(0, 3)
+                        let dx = if q == 0 { 1 } else if q == 1 { -1 } else { 0 }
+                        let dy = if q == 2 { -1 } else if q == 3 { 1 } else { 0 }
+                        let n = w.at(x.to_i32() + dx, y.to_i32() + dy)
+                        if n >= 0 && w.cells[n.to_u64()] == WATER && w.rand() < (if dy == -1 { 0.8 } else { 0.55 }) {
+                            w.set_cell(n.to_u64(), PLANT)
+                        } else if n >= 0 && dy == -1 && w.cells[n.to_u64()] == EMPTY && w.rand() < 0.012 {
+                            let height = 0u64
+                            let yy = y
+                            while yy < H && w.cells[yy * W + x] == PLANT && height < 8u64 {
+                                height += 1u64
+                                yy += 1u64
+                            }
+                            if height < 8u64 {
+                                let moist = false
+                                let y2 = y
+                                while y2 <= std.num.min(H - 1u64, y + 5u64) && !moist {
+                                    let xx = if x > 2u64 { x - 2u64 } else { 0u64 }
+                                    let x1 = std.num.min(W - 1u64, x + 2u64)
+                                    while xx <= x1 {
+                                        if w.cells[y2 * W + xx] == WATER { moist = true; break }
+                                        xx += 1u64
+                                    }
+                                    y2 += 1u64
+                                }
+                                if moist { w.set_cell(n.to_u64(), PLANT) }
+                            }
+                        }
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+}
+
+pub fn World.clear(mut w: World) {
+    std.slice.fill(mut w.cells.slice_mut(0u64, N), EMPTY)
+    std.slice.fill(mut w.life.slice_mut(0u64, N), 0u16)
+    std.slice.fill(mut w.stamp.slice_mut(0u64, N), 0u32)
+    w.seed = 0x51A7C3u32
+    w.tick = 0u32
+}
+
+pub fn World.paint(mut w: World, cx: i32, cy: i32, type_: u8, radius: f32, replace_all: bool) {
+    let r = if radius < 0.5 { 0.5 } else { radius }
+    let x0 = std.num.max(0, (cx.to_f32() - r).floor().to_i32())
+    let x1 = std.num.min(W.to_i32() - 1, (cx.to_f32() + r).ceil().to_i32())
+    let y0 = std.num.max(0, (cy.to_f32() - r).floor().to_i32())
+    let y1 = std.num.min(H.to_i32() - 1, (cy.to_f32() + r).ceil().to_i32())
+    let y = y0
+    while y <= y1 {
+        let x = x0
+        while x <= x1 {
+            let dx = x.to_f32() - cx.to_f32()
+            let dy = y.to_f32() - cy.to_f32()
+            if dx * dx + dy * dy <= r * r {
+                let i = y.to_u64() * W + x.to_u64()
+                if type_ == EMPTY {
+                    if w.cells[i] != EMPTY { w.set_cell(i, EMPTY) }
+                } else if w.cells[i] != type_ {
+                    if replace_all || w.cells[i] != STONE {
+                        let skip = false
+                        if type_ == SAND || type_ == OIL || type_ == WATER {
+                            if !replace_all && w.cells[i] != EMPTY && !gas(w.cells[i]) { skip = true }
+                            if type_ == SAND && w.rand() < 0.25 && !replace_all { skip = true }
+                        }
+                        if type_ == FIRE {
+                            if flammable(w.cells[i]) { w.ignite(i.to_i32()); skip = true }
+                            else if w.cells[i] == WATER {
+                                if w.rand() < 0.08 { w.set_cell(i, STEAM) }
+                                skip = true
+                            } else if w.cells[i] != EMPTY && !gas(w.cells[i]) { skip = true }
+                        }
+                        if (type_ == SMOKE || type_ == STEAM) && w.cells[i] != EMPTY { skip = true }
+                        if !skip { w.set_cell(i, type_) }
+                    }
+                }
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+priv fn clamp_u8(v: i32) -> u8 {
+    if v < 0 { 0u8 } else if v > 255 { 255u8 } else { v.to_u8() }
+}
+
+pub fn World.render_rgba(w: World, mut out: Vec<u8>) {
+    if out.len() != N * 4u64 { out = Vec.filled<u8>(N * 4u64, 0u8) }
+    for i in 0u64..N {
+        let t = w.cells[i]
+        let s = w.shade[i]
+        let y = i / W
+        let r = 0i32
+        let g = 0i32
+        let b = 0i32
+        if t == EMPTY {
+            let n = ((s.to_f32() / 255.0) - 0.5) * 4.0
+            r = (20.0 + y.to_f32() / H.to_f32() * 7.0 + n).to_i32()
+            g = (18.0 + y.to_f32() / H.to_f32() * 5.0 + n).to_i32()
+            b = (32.0 + y.to_f32() / H.to_f32() * 8.0 + n).to_i32()
+        } else if t == FIRE {
+            let a = std.f32.min(1.0, w.life[i].to_f32() / 36.0)
+            let flick = ((s.to_i32() + w.tick.to_i32() * 13) & 31) - 15
+            r = 255
+            g = (85.0 + 155.0 * a + flick.to_f32()).to_i32()
+            b = (20.0 + 95.0 * a * a).to_i32()
+        } else if t == SMOKE || t == STEAM {
+            let max = if t == SMOKE { 150.0 } else { 190.0 }
+            let a = std.f32.min(1.0, w.life[i].to_f32() / (max * 0.65))
+            let cr = if t == SMOKE { 132.0 } else { 190.0 }
+            let cg = if t == SMOKE { 130.0 } else { 218.0 }
+            let cb = if t == SMOKE { 145.0 } else { 229.0 }
+            let j = (s.to_f32() / 255.0 - 0.5) * 24.0
+            r = (23.0 + (cr + j - 23.0) * a * 0.85).to_i32()
+            g = (20.0 + (cg + j - 20.0) * a * 0.85).to_i32()
+            b = (36.0 + (cb + j - 36.0) * a * 0.85).to_i32()
+        } else if flammable(t) && w.life[i] > 0u16 {
+            let f = (s.to_i32() + w.tick.to_i32() * 17) & 63
+            r = 210 + (f >> 1)
+            g = 65 + f * 2
+            b = 20 + (f >> 2)
+        } else if t == WOOD {
+            let j = (if (s % 5u8) == 0u8 { -18.0 } else { 0.0 }) + ((s.to_f32() / 255.0 - 0.5) * 20.0)
+            r = (151.0 + j).to_i32()
+            g = (91.0 + j).to_i32()
+            b = (55.0 + j).to_i32()
+        } else {
+            let base_r = 224i32
+            let base_g = 190i32
+            let base_b = 112i32
+            if t == WATER { base_r = 49; base_g = 126; base_b = 213 }
+            else if t == OIL { base_r = 166; base_g = 113; base_b = 62 }
+            else if t == STONE { base_r = 112; base_g = 113; base_b = 130 }
+            else if t == PLANT { base_r = 88; base_g = 177; base_b = 83 }
+            let j = ((s.to_f32() / 255.0) - 0.5) * (if t == WATER { 25.0 } else { 38.0 })
+            r = base_r + j.to_i32()
+            g = base_g + j.to_i32()
+            b = base_b + j.to_i32()
+        }
+        let o = i * 4u64
+        out[o] = clamp_u8(r)
+        out[o + 1u64] = clamp_u8(g)
+        out[o + 2u64] = clamp_u8(b)
+        out[o + 3u64] = 255u8
+    }
+}
+
+pub fn World.count_particles(w: World) -> u64 {
+    let n = 0u64
+    for i in 0u64..N { if w.cells[i] != EMPTY { n += 1u64 } }
+    n
+}

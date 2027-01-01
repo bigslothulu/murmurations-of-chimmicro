@@ -1,0 +1,43 @@
+namespace fireworks
+
+test "drag slows a spark" {
+    let (vx, vy) = integrate(10.0, 0.0, 2.2, 30.0, 1.0 / 60.0)
+    assert vx < 10.0
+    assert vx > 0.0
+    assert vy > 0.0
+}
+
+test "gravity pulls sparks downward" {
+    let (_vx, vy) = integrate(0.0, 0.0, 2.0, 40.0, 0.1)
+    assert vy > 0.0
+}
+
+test "shaped burst eases toward its target" {
+    let (x0, _y0) = shaped_at(0.0, 0.0, 100.0, 0.0, 0.0, 2.0)
+    let (x1, _y1) = shaped_at(0.0, 0.0, 100.0, 0.0, 0.62, 2.0)
+    assert x0 == 0.0
+    assert x1 > 99.0
+}
+
+test "heart curve starts near the top cleft" {
+    let (x, y) = heart_point(0.0)
+    assert x > -0.1 && x < 0.1
+    assert y < 0.0
+}
+
+test "2027 burst places sparks on a wide glyph grid" {
+    let s = Show.new(1280.0, 720.0)
+    s.burst(640.0, 300.0, 5u8, 1.0)
+    let minx = 9999.0
+    let maxx = -9999.0
+    let n = 0u64
+    for i in 0u64..MAX {
+        if s.sparks[i].live && s.sparks[i].kind == 3u8 {
+            n += 1u64
+            if s.sparks[i].tx < minx { minx = s.sparks[i].tx }
+            if s.sparks[i].tx > maxx { maxx = s.sparks[i].tx }
+        }
+    }
+    assert n > 40u64
+    assert maxx - minx > 80.0
+}

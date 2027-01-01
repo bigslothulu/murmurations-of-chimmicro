@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alchemy Sandbox · Blood</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #12101a; color: #efe6d5; font-family: ui-sans-serif, system-ui, sans-serif; }
+  body { background: radial-gradient(ellipse at top, #272036 0%, #15121e 55%, #0e0c14 100%); min-height: 100vh; display: flex; justify-content: center; padding: 16px; }
+  .wrap { width: min(980px, 100%); display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 0; font-family: Georgia, serif; font-weight: normal; color: #e8c58a; }
+  .sub { margin: 4px 0 0; color: #a99fb8; font-size: 13px; }
+  canvas { display: block; width: min(960px, 100%); height: auto; image-rendering: pixelated; image-rendering: crisp-edges; border: 1px solid #4a3d5e; border-radius: 8px; background: #14121c; touch-action: none; cursor: crosshair; }
+  .palette, .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid #403650; background: #292235; border-radius: 7px; padding: 8px 12px; }
+  button.on, button.swatch.on { border-color: #e8c58a; background: #3a3044; }
+  a { color: #e8c58a; }
+</style>
+</head>
+<body>
+<div data-bw-island="alchemy" data-bw-src="./app.wasm" data-bw-boot="eager" data-bw-feat="host"></div>
+<p style="position:fixed;left:12px;bottom:8px;margin:0;font-size:12px"><a href="../../index.html">JS original</a></p>
+<script type="module" src="./blood-canvas2d.min.js"></script>
+<script type="module" src="./blood-boot-prod.min.js"></script>
+</body>
+</html>

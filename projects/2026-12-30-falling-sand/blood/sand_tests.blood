@@ -1,0 +1,47 @@
+namespace alchemy
+
+test "sand falls into empty space below" {
+    let w = World.new(7u64)
+    w.set_cell(w.idx(4u64, 4u64), SAND)
+    w.step()
+    assert w.cells[w.idx(4u64, 4u64)] == EMPTY
+    assert w.cells[w.idx(4u64, 5u64)] == SAND
+}
+
+test "sand rests on stone" {
+    let w = World.new(3u64)
+    w.set_cell(w.idx(1u64, 8u64), STONE)
+    w.set_cell(w.idx(2u64, 8u64), STONE)
+    w.set_cell(w.idx(3u64, 8u64), STONE)
+    w.set_cell(w.idx(2u64, 7u64), SAND)
+    w.step()
+    assert w.cells[w.idx(2u64, 7u64)] == SAND
+    assert w.cells[w.idx(2u64, 8u64)] == STONE
+}
+
+test "water falls then can sit on stone" {
+    let w = World.new(11u64)
+    w.set_cell(w.idx(6u64, 10u64), STONE)
+    w.set_cell(w.idx(6u64, 8u64), WATER)
+    w.step()
+    assert w.cells[w.idx(6u64, 8u64)] == EMPTY
+    assert w.cells[w.idx(6u64, 9u64)] == WATER
+}
+
+test "fire expires into smoke or empty" {
+    let w = World.new(19u64)
+    let i = w.idx(5u64, 5u64)
+    w.set_cell(i, FIRE)
+    w.life[i] = 1u16
+    w.step()
+    let t = w.cells[i]
+    assert t == EMPTY || t == SMOKE
+}
+
+test "wood is flammable and stone is not" {
+    assert flammable(WOOD)
+    assert flammable(OIL)
+    assert flammable(PLANT)
+    assert !flammable(STONE)
+    assert !flammable(WATER)
+}

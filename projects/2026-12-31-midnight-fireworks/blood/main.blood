@@ -1,0 +1,232 @@
+namespace fireworks
+
+@derive(Default, web.Wire)
+pub struct Props {}
+
+pub struct State {
+    pub show: Show
+    pub fps: f32
+    pub frames: u32
+    pub fps_t: f32
+    pub count_t: f32
+    pub status: str
+}
+
+@derive(Eq)
+pub enum Msg {
+    Tick(web.FrameEvent)
+    Resize(web.ResizeEvent)
+    Down(web.PointerEvent)
+    Kind(u8)
+    Count
+    Mute
+}
+
+pub fn init(move _p: Props) -> State {
+    State { show: Show.new(1280.0, 720.0), fps: 0.0, frames: 0u32, fps_t: 0.0, count_t: 0.0, status: "Make a wish" }
+}
+
+pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.animation_frame({ fe => Msg.Tick(fe) })
+    sub.window_resize({ r => Msg.Resize(r) })
+}
+
+priv fn boom(s: State, mut cmds: web.Cmds<Msg>, x: f32) {
+    if s.show.muted { return }
+    let a = web.AudioBuffer.new()
+    a.unlock()
+    a.set_master_gain(0.48)
+    let noise = web.synth_noise_burst(0.55, 0.35, 9u32)
+    let tone = web.synth_tone(110.0, 0.45, 0.22, 4.0)
+    a.load_pcm_f32(1u32, 48000u32, 1u16, noise.view_of())
+    a.load_pcm_f32(2u32, 48000u32, 1u16, tone.view_of())
+    let pan = std.f32.clamp(x / s.show.w * 2.0 - 1.0, -0.7, 0.7)
+    a.play(1u32, s.show.voice, 0.7, 1.0, pan, false, 0.0)
+    a.play(2u32, s.show.voice + 1u32, 0.45, 1.0, pan, false, 0.0)
+    cmds.audio(a.to_vec())
+}
+
+priv fn whistle(s: State, mut cmds: web.Cmds<Msg>) {
+    if s.show.muted { return }
+    let a = web.AudioBuffer.new()
+    a.unlock()
+    let tone = web.synth_tone(520.0, 0.35, 0.05, 1.2)
+    a.load_pcm_f32(3u32, 48000u32, 1u16, tone.view_of())
+    a.play(3u32, s.show.voice + 2u32, 0.4, 1.0, 0.0, false, 0.0)
+    cmds.audio(a.to_vec())
+}
+
+priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
+    let sh = s.show
+    let c = web.Canvas2d.new()
+    c.size(sh.w, sh.h, 1.0)
+    let stops = [
+        0.0f32, 3.0f32, 5.0f32, 17.0f32, 1.0f32,
+        0.55f32, 12.0f32, 16.0f32, 40.0f32, 1.0f32,
+        1.0f32, 73.0f32, 48.0f32, 76.0f32, 1.0f32,
+    ]
+    c.linear_grad_stops(0.0, 0.0, 0.0, sh.h, stops)
+    c.fill_rect(0.0, 0.0, sh.w, sh.h)
+    c.fill_rgba(245u8, 230u8, 197u8, 0.7)
+    c.begin_path()
+    c.arc(sh.w * 0.87, sh.h * 0.19, 22.0, 0.0, std.f32.TAU, false)
+    c.fill()
+    c.composite("lighter")
+    for i in 0u64..MAX {
+        let p = sh.sparks[i]
+        if !p.live { continue }
+        let life = p.age / p.life
+        let a = if life < 0.6 { 1.0 } else { std.f32.max(0.0, 1.0 - (life - 0.6) / 0.4) }
+        c.stroke_rgba(p.r, p.g, p.b, a)
+        c.line_width(std.f32.max(0.8, p.size))
+        c.begin_path()
+        c.move_to(p.px, p.py)
+        c.line_to(p.x, p.y)
+        c.stroke()
+        c.fill_rgba(p.r, p.g, p.b, a)
+        c.begin_path()
+        c.arc(p.x, p.y, p.size * 1.6, 0.0, std.f32.TAU, false)
+        c.fill()
+    }
+    for i in 0u64..sh.shells.len() {
+        let shell = sh.shells[i]
+        if !shell.live { continue }
+        c.stroke_rgba(255u8, 225u8, 163u8, 0.9)
+        c.line_width(2.0)
+        c.begin_path()
+        c.move_to(shell.x, shell.y + 10.0)
+        c.line_to(shell.x, shell.y)
+        c.stroke()
+    }
+    c.composite("source-over")
+    c.fill_rgba(8u8, 10u8, 22u8, 1.0)
+    c.begin_path()
+    c.move_to(0.0, sh.h)
+    let x = 0.0
+    while x < sh.w {
+        let bh = 40.0 + ((x * 0.07).to_i32() % 50).to_f32()
+        c.line_to(x, sh.h - bh)
+        c.line_to(x + 28.0, sh.h - bh)
+        x += 36.0
+    }
+    c.line_to(sh.w, sh.h)
+    c.close_path()
+    c.fill()
+    cmds.canvas2d("#cv", c.to_vec())
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match msg {
+        .Tick(fe) => {
+            s.fps_t += fe.dt_ms
+            s.frames += 1u32
+            if s.fps_t >= 500.0 {
+                s.fps = s.frames.to_f32() * 1000.0 / s.fps_t
+                s.frames = 0u32
+                s.fps_t = 0.0
+            }
+            if s.show.countdown >= 0 {
+                s.count_t += 1.0 / 60.0
+                let n = 10 - s.count_t.to_i32()
+                if n != s.show.countdown && n >= 0 {
+                    s.show.countdown = n
+                    if n > 0 && n % 2 == 0 {
+                        s.show.launch(s.show.w * 0.3, s.show.h * 0.35, 0u8)
+                    }
+                }
+                if s.count_t >= 10.0 && !s.show.finale {
+                    s.show.finale = true
+                    s.show.countdown = 0
+                    s.status = "Grand finale"
+                    s.show.launch(s.show.w * 0.5, s.show.h * 0.42, 5u8)
+                    boom(s, mut cmds, s.show.w * 0.5)
+                }
+                if s.count_t >= 16.0 {
+                    s.show.countdown = -1
+                    s.show.finale = false
+                    s.status = "Make a wish"
+                }
+            } else if s.show.idle > 5.0 {
+                s.status = "Auto-show"
+                if s.show.rand() < 0.03 {
+                    let k = (s.show.rand() * 6.0).to_u8()
+                    s.show.launch(s.show.w * (0.15 + s.show.rand() * 0.7), s.show.h * (0.22 + s.show.rand() * 0.3), k)
+                }
+            }
+            let before = 0u64
+            for i in 0u64..s.show.shells.len() { if s.show.shells[i].live { before += 1u64 } }
+            s.show.step(1.0 / 60.0)
+            let after = 0u64
+            for i in 0u64..s.show.shells.len() { if s.show.shells[i].live { after += 1u64 } }
+            if after < before { boom(s, mut cmds, s.show.w * 0.5) }
+            paint(s, mut cmds)
+        }
+        .Resize(r) => {
+            s.show.w = std.f32.max(1.0, r.width)
+            s.show.h = std.f32.max(1.0, r.height)
+            s.show.scale = std.f32.clamp(std.f32.min(s.show.w / 1280.0, s.show.h / 720.0), 0.45, 1.6)
+        }
+        .Down(ev) => {
+            s.show.idle = 0.0
+            s.status = "Make a wish"
+            let k = if s.show.kind == 0u8 { (s.show.rand() * 6.0).to_u8() } else { s.show.kind - 1u8 }
+            s.show.launch(ev.local_x, ev.local_y, k)
+            whistle(s, mut cmds)
+        }
+        .Kind(k) => { s.show.kind = k; s.show.idle = 0.0 }
+        .Count => {
+            s.show.countdown = 10
+            s.count_t = 0.0
+            s.show.finale = false
+            s.status = "Countdown to midnight"
+            s.show.idle = 0.0
+        }
+        .Mute => {
+            s.show.muted = !s.show.muted
+            let a = web.AudioBuffer.new()
+            a.set_muted(s.show.muted)
+            cmds.audio(a.to_vec())
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.el("div", web.Attrs { class: "stage" }) { mut v =>
+        v.el("canvas", web.Attrs { id: "cv", class: "scene", label: "Midnight Fireworks" }) { mut v =>
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true }, { ev => .Some(Msg.Down(ev)) })
+        }
+        v.el("header", web.Attrs {}) { mut v =>
+            v.el("div", web.Attrs {}) { mut v =>
+                v.el("p", web.Attrs { class: "eye" }) { mut v => v.text("December 31 · A little magic for 2027") }
+                v.el("h1", web.Attrs {}) { mut v => v.text("Midnight Fireworks") }
+            }
+            v.el("nav", web.Attrs {}) { mut v =>
+                v.button("mix", "Mixed", Msg.Kind(0u8), web.ButtonOptions {})
+                v.button("peony", "Peony", Msg.Kind(1u8), web.ButtonOptions {})
+                v.button("ring", "Ring", Msg.Kind(3u8), web.ButtonOptions {})
+                v.button("willow", "Willow", Msg.Kind(4u8), web.ButtonOptions {})
+                v.button("heart", "Heart", Msg.Kind(5u8), web.ButtonOptions {})
+                v.button("y", "2027", Msg.Kind(6u8), web.ButtonOptions {})
+                v.button("cd", "Countdown", Msg.Count, web.ButtonOptions { class: "primary" })
+                v.button("mute", if s.show.muted { "Sound off" } else { "Sound on" }, Msg.Mute, web.ButtonOptions {})
+            }
+        }
+        if s.show.countdown >= 0 {
+            v.el("div", web.Attrs { class: "count" }) { mut v =>
+                v.text(if s.show.countdown == 0 { "Happy New Year" } else { "${s.show.countdown}" })
+            }
+        }
+        v.el("footer", web.Attrs {}) { mut v =>
+            v.text("Tap to launch · ${s.status} · ${s.fps.to_u32()} FPS · Blood")
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("fireworks", init, draw, on).listen(listen)
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_prod(app(), op, h, arg, input, mut out)
+}

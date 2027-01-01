@@ -1,0 +1,210 @@
+namespace murmur
+
+@derive(Default, web.Wire)
+pub struct Props {}
+
+pub struct State {
+    pub flock: Flock
+    pub mode_predator: bool
+    pub fps: f32
+    pub frames: u32
+    pub fps_t: f32
+    pub ready: bool
+}
+
+@derive(Eq)
+pub enum Msg {
+    Tick(web.FrameEvent)
+    Resize(web.ResizeEvent)
+    Down(web.PointerEvent)
+    Menu(web.PointerEvent)
+    Mode(bool)
+}
+
+pub fn init(move _p: Props) -> State {
+    State {
+        flock: Flock.new(1280.0, 720.0, 29u32),
+        mode_predator: false,
+        fps: 0.0,
+        frames: 0u32,
+        fps_t: 0.0,
+        ready: false,
+    }
+}
+
+pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.animation_frame({ fe => Msg.Tick(fe) })
+    sub.window_resize({ r => Msg.Resize(r) })
+}
+
+priv fn draw_hawk(mut c: web.Canvas2d, h: Hawk, scale: f32, time: f32) {
+    c.save()
+    c.translate(h.x, h.y)
+    c.rotate(h.angle)
+    c.scale(scale, scale)
+    let flap = std.f32.sin(time * 7.5) * 0.22
+    c.fill_rgba(33u8, 25u8, 47u8, 1.0)
+    c.stroke_rgba(255u8, 224u8, 190u8, 0.72)
+    c.line_width(0.85)
+    c.begin_path()
+    c.move_to(12.0, 0.0)
+    c.quad_to(8.0, -3.0, 3.0, -3.0)
+    c.line_to(-3.0, -11.0 - flap * 8.0)
+    c.line_to(-12.0, -23.0 - flap * 6.0)
+    c.line_to(-9.0, -12.0 - flap * 5.0)
+    c.line_to(-15.0, -16.0 - flap * 4.0)
+    c.line_to(-10.0, -6.0)
+    c.line_to(-7.0, -3.0)
+    c.line_to(-15.0, -5.0)
+    c.line_to(-17.0, 0.0)
+    c.line_to(-15.0, 5.0)
+    c.line_to(-7.0, 3.0)
+    c.line_to(-10.0, 6.0)
+    c.line_to(-15.0, 16.0 + flap * 4.0)
+    c.line_to(-9.0, 12.0 + flap * 5.0)
+    c.line_to(-12.0, 23.0 + flap * 6.0)
+    c.line_to(-3.0, 11.0 + flap * 8.0)
+    c.line_to(3.0, 3.0)
+    c.quad_to(8.0, 3.0, 12.0, 0.0)
+    c.close_path()
+    c.fill()
+    c.stroke()
+    c.restore()
+}
+
+priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
+    let f = s.flock
+    let c = web.Canvas2d.new()
+    c.size(f.w, f.h, 1.0)
+    let stops = [
+        0.0f32, 32.0f32, 35.0f32, 68.0f32, 1.0f32,
+        0.25f32, 69.0f32, 64.0f32, 110.0f32, 1.0f32,
+        0.50f32, 128.0f32, 97.0f32, 127.0f32, 1.0f32,
+        0.70f32, 196.0f32, 130.0f32, 131.0f32, 1.0f32,
+        0.86f32, 237.0f32, 177.0f32, 141.0f32, 1.0f32,
+        1.0f32, 243.0f32, 203.0f32, 160.0f32, 1.0f32,
+    ]
+    c.linear_grad_stops(0.0, 0.0, 0.0, f.h, stops)
+    c.fill_rect(0.0, 0.0, f.w, f.h)
+    c.fill_rgba(255u8, 235u8, 198u8, 0.85)
+    c.begin_path()
+    c.arc(f.w * 0.77, f.h * 0.72, 39.0 * f.scale, 0.0, std.f32.TAU, false)
+    c.fill()
+    c.fill_rgba(156u8, 109u8, 120u8, 1.0)
+    c.begin_path()
+    c.move_to(0.0, f.h)
+    let i = 0u64
+    while i <= 80u64 {
+        let u = i.to_f32() / 80.0
+        let y = (0.86 + std.f32.sin(u * std.f32.TAU * 1.3) * 0.02) * f.h
+        c.line_to(u * f.w, y)
+        i += 1u64
+    }
+    c.line_to(f.w, f.h)
+    c.close_path()
+    c.fill()
+    c.fill_rgba(48u8, 43u8, 67u8, 1.0)
+    c.begin_path()
+    let j = 0u64
+    while j <= 80u64 {
+        let u = j.to_f32() / 80.0
+        let y = (0.93 + std.f32.sin(u * std.f32.TAU * 1.7) * 0.012) * f.h
+        c.line_to(u * f.w, y)
+        j += 1u64
+    }
+    c.line_to(f.w, f.h)
+    c.close_path()
+    c.fill()
+
+    c.line_cap(1u8)
+    c.stroke_rgba(30u8, 23u8, 46u8, 0.78)
+    c.line_width(1.1 * f.scale)
+    c.begin_path()
+    for bi in 0u64..f.birds.len() {
+        let b = f.birds[bi]
+        let sp = std.f32.hypot(b.vx, b.vy)
+        let s = if sp < 0.001 { 1.0 } else { sp }
+        let ux = b.vx / s
+        let uy = b.vy / s
+        let len = (2.0 + b.fear * 2.0) * f.scale
+        let flap = 0.65 + 0.35 * std.f32.sin(f.time * 12.0 + b.phase)
+        let wing = 1.8 * f.scale * flap
+        c.move_to(b.x - ux * len, b.y - uy * len)
+        c.line_to(b.x + ux * 1.2 * f.scale, b.y + uy * 1.2 * f.scale)
+        c.move_to(b.x - ux * 1.4 * f.scale - uy * wing, b.y - uy * 1.4 * f.scale + ux * wing)
+        c.line_to(b.x, b.y)
+        c.line_to(b.x - ux * 1.4 * f.scale + uy * wing, b.y - uy * 1.4 * f.scale - ux * wing)
+    }
+    c.stroke()
+    for mi in 0u64..f.marks.len() {
+        let m = f.marks[mi]
+        let e = envelope(m.age, m.life)
+        c.stroke_rgba(if m.predator { 76u8 } else { 255u8 }, if m.predator { 33u8 } else { 240u8 }, if m.predator { 61u8 } else { 212u8 }, e * 0.65)
+        c.begin_path()
+        c.arc(m.x, m.y, (12.0 + ((m.age * 22.0) % 28.0)) * f.scale, 0.0, std.f32.TAU, false)
+        c.stroke()
+        if m.predator {
+            draw_hawk(mut c, Hawk { x: m.x, y: m.y, vx: m.vx, vy: m.vy, angle: m.angle, attack: true }, 0.72 * f.scale, f.time)
+        }
+    }
+    draw_hawk(mut c, f.hawk, 1.05 * f.scale, f.time)
+    cmds.canvas2d("#cv", c.to_vec())
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match msg {
+        .Tick(fe) => {
+            s.fps_t += fe.dt_ms
+            s.frames += 1u32
+            if s.fps_t >= 500.0 {
+                s.fps = s.frames.to_f32() * 1000.0 / s.fps_t
+                s.frames = 0u32
+                s.fps_t = 0.0
+            }
+            s.flock.step(1.0 / 60.0)
+            paint(s, mut cmds)
+        }
+        .Resize(r) => {
+            if !s.ready || std.f32.abs(r.width - s.flock.w) > 2.0 || std.f32.abs(r.height - s.flock.h) > 2.0 {
+                let seed = s.flock.seed
+                s.flock = Flock.new(std.f32.max(1.0, r.width), std.f32.max(1.0, r.height), seed)
+                s.ready = true
+            }
+        }
+        .Down(ev) => {
+            let pred = s.mode_predator || ev.shift
+            s.flock.place(ev.local_x, ev.local_y, pred)
+        }
+        .Menu(ev) => {
+            s.flock.place(ev.local_x, ev.local_y, true)
+            cmds.prevent_default()
+        }
+        .Mode(p) => { s.mode_predator = p }
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.el("div", web.Attrs { class: "stage" }) { mut v =>
+        v.el("canvas", web.Attrs { id: "cv", class: "scene", label: "An interactive starling murmuration at dusk" }) { mut v =>
+            v.on(web.POINTER_DOWN, web.Listen { prevent: true }, { ev => .Some(Msg.Down(ev)) })
+            v.on(web.CONTEXT_MENU, web.Listen { prevent: true }, { ev => .Some(Msg.Menu(ev)) })
+        }
+        v.el("div", web.Attrs { class: "title" }) { mut v =>
+            v.el("h1", web.Attrs {}) { mut v => v.text("MURMURATION") }
+            v.el("div", web.Attrs { class: "sub" }) { mut v => v.text("2,200 starlings at dusk · ${s.fps.to_u32()} FPS · Blood") }
+        }
+        v.el("div", web.Attrs { class: "controls" }) { mut v =>
+            v.button("att", "Attractor", Msg.Mode(false), web.ButtonOptions { class: if s.mode_predator { "" } else { "on" } })
+            v.button("pred", "Predator", Msg.Mode(true), web.ButtonOptions { class: if s.mode_predator { "on" } else { "" } })
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("murmur", init, draw, on).listen(listen)
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_prod(app(), op, h, arg, input, mut out)
+}

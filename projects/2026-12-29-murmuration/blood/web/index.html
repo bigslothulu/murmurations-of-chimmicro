@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Murmuration · Blood</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #2b2548; color: #fff1e0; font-family: Georgia, serif; }
+  .stage { position: relative; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  .title { position: fixed; left: 38px; top: 28px; pointer-events: none; }
+  h1 { margin: 0; font-weight: 400; letter-spacing: .16em; font-size: 34px; }
+  .sub { margin-top: 8px; font: 11px/1.4 system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; opacity: .62; }
+  .controls { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; }
+  button { font: 12px system-ui, sans-serif; color: #ffe8d0; background: rgba(255,235,215,.08); border: 1px solid rgba(255,235,215,.25); border-radius: 20px; padding: 6px 12px; cursor: pointer; }
+  button.on { background: rgba(255,235,215,.22); }
+</style>
+</head>
+<body>
+<div data-bw-island="murmur" data-bw-src="./app.wasm" data-bw-boot="eager" data-bw-feat="host"></div>
+<script type="module" src="./blood-canvas2d.min.js"></script>
+<script type="module" src="./blood-boot-prod.min.js"></script>
+</body>
+</html>

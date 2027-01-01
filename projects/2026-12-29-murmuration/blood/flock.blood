@@ -1,0 +1,340 @@
+namespace murmur
+
+pub const N: u64 = 2200u64
+
+@derive(Copy)
+pub struct Bird {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub fear: f32
+    pub phase: f32
+}
+
+@derive(Copy)
+pub struct Hawk {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub angle: f32
+    pub attack: bool
+}
+
+@derive(Copy)
+pub struct Mark {
+    pub predator: bool
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub angle: f32
+    pub age: f32
+    pub life: f32
+}
+
+pub struct Flock {
+    pub birds: Vec<Bird>
+    pub hawk: Hawk
+    pub marks: Vec<Mark>
+    pub time: f32
+    pub w: f32
+    pub h: f32
+    pub scale: f32
+    pub seed: u32
+    pub cx: f32
+    pub cy: f32
+}
+
+@overflow(wrap)
+priv fn mulberry(seed: u32) -> (u32, f32) {
+    let s = seed + 0x6D2B79F5u32
+    let t0 = (s ^ (s >> 15u32)) * (s | 1u32)
+    let t1 = t0 ^ (t0 + (t0 ^ (t0 >> 7u32)) * (t0 | 61u32))
+    let u = t1 ^ (t1 >> 14u32)
+    (s, u.to_f32() / 4294967296.0)
+}
+
+pub fn Flock.rand(mut f: Flock) -> f32 {
+    let (s, u) = mulberry(f.seed)
+    f.seed = s
+    u
+}
+
+pub fn separate(ax: f32, ay: f32, bx: f32, by: f32, sep_r: f32) -> (f32, f32) {
+    let dx = bx - ax
+    let dy = by - ay
+    let d2 = dx * dx + dy * dy
+    if d2 >= sep_r * sep_r || d2 < 0.0001 { return (0.0, 0.0) }
+    let d = std.f32.sqrt(d2)
+    let push = (1.0 - d / sep_r) / d
+    (0.0 - dx * push, 0.0 - dy * push)
+}
+
+pub fn align_force(vx: f32, vy: f32, nvx: f32, nvy: f32, k: f32) -> (f32, f32) {
+    ((nvx - vx) * k, (nvy - vy) * k)
+}
+
+pub fn fear_strength(d: f32, radius: f32) -> f32 {
+    if d >= radius { 0.0 } else { std.f32.max(0.0, 1.0 - d / radius) }
+}
+
+pub fn clamp_speed(vx: f32, vy: f32, lo: f32, hi: f32) -> (f32, f32) {
+    let sp = std.f32.hypot(vx, vy)
+    let s = if sp < 0.0001 { 1.0 } else { sp }
+    let target = std.f32.clamp(s, lo, hi)
+    (vx / s * target, vy / s * target)
+}
+
+pub fn envelope(age: f32, life: f32) -> f32 {
+    std.f32.min(1.0, age / 0.35) * std.f32.min(1.0, (life - age) / 1.2)
+}
+
+pub fn Flock.new(w: f32, h: f32, seed: u32) -> Flock {
+    let scale = std.f32.clamp(std.f32.min(w / 1280.0, h / 720.0), 0.55, 1.6)
+    let f = Flock {
+        birds: [],
+        hawk: Hawk { x: w * 0.12, y: h * 0.74, vx: 45.0 * scale, vy: -15.0 * scale, angle: 0.0, attack: false },
+        marks: [],
+        time: 0.0,
+        w, h, scale, seed,
+        cx: w * 0.5,
+        cy: h * 0.44,
+    }
+    for _i in 0u64..N {
+        let angle = f.rand() * std.f32.TAU
+        let radius = std.f32.sqrt(f.rand())
+        let x = w * 0.5 + std.f32.cos(angle) * radius * w * 0.29
+        let y = h * 0.44 + std.f32.sin(angle) * radius * h * 0.23
+        let a = angle + std.f32.HALF_PI + (f.rand() + f.rand() + f.rand() + f.rand() - 2.0) * 0.4
+        let sp = (90.0 + f.rand() * 30.0) * scale
+        f.birds.push(Bird {
+            x, y,
+            vx: std.f32.cos(a) * sp,
+            vy: std.f32.sin(a) * sp,
+            fear: 0.0,
+            phase: f.rand() * std.f32.TAU,
+        })
+    }
+    f
+}
+
+pub fn Flock.place(mut f: Flock, x: f32, y: f32, predator: bool) {
+    if f.marks.len() >= 6u64 {
+        let kept: Vec<Mark> = []
+        for i in 1u64..f.marks.len() { kept.push(f.marks[i].clone()) }
+        f.marks = kept
+    }
+    f.marks.push(Mark {
+        predator, x, y,
+        vx: 65.0 * f.scale, vy: 0.0, angle: 0.0, age: 0.0,
+        life: if predator { 5.0 } else { 8.0 },
+    })
+}
+
+priv fn Flock.update_hawk(mut f: Flock, dt: f32) {
+    let cycle = if f.time >= 5.0 { ((f.time - 5.0) / 11.0).floor().to_i32() } else { -1 }
+    let local = if cycle >= 0 { f.time - 5.0 - cycle.to_f32() * 11.0 } else { -1.0 }
+    f.hawk.attack = local >= 0.0 && local < 4.5
+    let tx = f.w * 0.5
+    let ty = f.h * 0.4
+    if f.hawk.attack {
+        tx = f.cx + 180.0 * f.scale
+        ty = f.cy
+    } else if cycle < 0 {
+        tx = f.w * (0.12 + 0.025 * std.f32.sin(f.time * 0.5))
+        ty = f.h * (0.68 - f.time * 0.025)
+    } else {
+        tx = f.w * (if cycle % 2 == 0 { 0.9 } else { 0.1 })
+        ty = f.h * (if cycle % 2 == 0 { 0.22 } else { 0.72 })
+    }
+    let dx = tx - f.hawk.x
+    let dy = ty - f.hawk.y
+    let d = std.f32.hypot(dx, dy)
+    let dist = if d < 0.001 { 1.0 } else { d }
+    let speed = if f.hawk.attack { 245.0 * f.scale } else { std.f32.min(180.0 * f.scale, dist * 1.8) }
+    let k = 1.0 - std.f32.exp(0.0 - dt * (if f.hawk.attack { 4.0 } else { 1.8 }))
+    f.hawk.vx += (dx / dist * speed - f.hawk.vx) * k
+    f.hawk.vy += (dy / dist * speed - f.hawk.vy) * k
+    f.hawk.x = std.f32.clamp(f.hawk.x + f.hawk.vx * dt, 15.0, f.w - 15.0)
+    f.hawk.y = std.f32.clamp(f.hawk.y + f.hawk.vy * dt, 25.0, f.h * 0.88)
+    if std.f32.hypot(f.hawk.vx, f.hawk.vy) > 3.0 {
+        f.hawk.angle = std.f32.atan2(f.hawk.vy, f.hawk.vx)
+    }
+}
+
+pub fn Flock.step(mut f: Flock, dt: f32) {
+    f.time += dt
+    let sumx = 0.0
+    let sumy = 0.0
+    for i in 0u64..f.birds.len() {
+        sumx += f.birds[i].x
+        sumy += f.birds[i].y
+    }
+    let n = f.birds.len().to_f32()
+    f.cx += (sumx / n - f.cx) * 0.08
+    f.cy += (sumy / n - f.cy) * 0.08
+    f.update_hawk(dt)
+    let keep: Vec<Mark> = []
+    for i in 0u64..f.marks.len() {
+        let m = f.marks[i]
+        m.age += dt
+        if m.age < m.life {
+            if m.predator {
+                m.angle += dt * 0.9
+                m.vx = std.f32.cos(m.angle) * 65.0 * f.scale
+                m.vy = std.f32.sin(m.angle) * 65.0 * f.scale
+                m.x = std.f32.clamp(m.x + m.vx * dt, 10.0, f.w - 10.0)
+                m.y = std.f32.clamp(m.y + m.vy * dt, 10.0, f.h - 10.0)
+            }
+            keep.push(m)
+        }
+    }
+    f.marks = keep
+
+    let cell = 48.0 * f.scale
+    let cols = (f.w / cell).ceil().to_u64() + 1u64
+    let rows = (f.h / cell).ceil().to_u64() + 1u64
+    let buckets = cols * rows
+    let start = Vec.filled<u32>(buckets + 1u64, 0u32)
+    let counts = Vec.filled<u32>(buckets, 0u32)
+    let cell_of = Vec.filled<u32>(f.birds.len(), 0u32)
+    for i in 0u64..f.birds.len() {
+        let cx = std.f32.clamp((f.birds[i].x / cell).floor(), 0.0, (cols - 1u64).to_f32()).to_u64()
+        let cy = std.f32.clamp((f.birds[i].y / cell).floor(), 0.0, (rows - 1u64).to_f32()).to_u64()
+        let c = cy * cols + cx
+        cell_of[i] = c.to_u32()
+        counts[c] += 1u32
+    }
+    for c in 0u64..buckets { start[c + 1u64] = start[c] + counts[c] }
+    let cursor = Vec.filled<u32>(buckets, 0u32)
+    for c in 0u64..buckets { cursor[c] = start[c] }
+    let sorted = Vec.filled<u32>(f.birds.len(), 0u32)
+    for i in 0u64..f.birds.len() {
+        let c = cell_of[i].to_u64()
+        sorted[cursor[c].to_u64()] = i.to_u32()
+        cursor[c] += 1u32
+    }
+
+    let next_vx = Vec.filled<f32>(f.birds.len(), 0.0)
+    let next_vy = Vec.filled<f32>(f.birds.len(), 0.0)
+    let R = cell
+    let R2 = R * R
+    let sepR = 21.0 * f.scale
+    let homeX = f.w * (0.5 + 0.045 * std.f32.sin(f.time * 0.24))
+    let homeY = f.h * (0.44 + 0.035 * std.f32.sin(f.time * 0.29))
+    let fearR = 145.0 * f.scale
+
+    for i in 0u64..f.birds.len() {
+        let b = f.birds[i]
+        let c = cell_of[i].to_u64()
+        let cx = c % cols
+        let cy = c / cols
+        let nn: f32 = 0.0
+        let ax: f32 = 0.0
+        let ay: f32 = 0.0
+        let avx: f32 = 0.0
+        let avy: f32 = 0.0
+        let sx: f32 = 0.0
+        let sy: f32 = 0.0
+        let oy = 0i32
+        while oy <= 1 {
+            let ny = cy.to_i32() + oy - 1
+            if ny >= 0 && ny < rows.to_i32() {
+                let ox = 0i32
+                while ox <= 1 {
+                    let nx = cx.to_i32() + ox - 1
+                    if nx >= 0 && nx < cols.to_i32() {
+                        let nc = ny.to_u64() * cols + nx.to_u64()
+                        let a0 = start[nc].to_u64()
+                        let b0 = start[nc + 1u64].to_u64()
+                        let k = a0
+                        while k < b0 {
+                            let j = sorted[k].to_u64()
+                            if j != i {
+                                let dx = f.birds[j].x - b.x
+                                let dy = f.birds[j].y - b.y
+                                let d2 = dx * dx + dy * dy
+                                if d2 < R2 && d2 > 0.0001 {
+                                    nn += 1.0
+                                    ax += dx
+                                    ay += dy
+                                    avx += f.birds[j].vx
+                                    avy += f.birds[j].vy
+                                    let (px, py) = separate(b.x, b.y, f.birds[j].x, f.birds[j].y, sepR)
+                                    sx += px
+                                    sy += py
+                                }
+                            }
+                            k += 1u64
+                        }
+                    }
+                    ox += 1
+                }
+            }
+            oy += 1
+        }
+        let fx = 0.0
+        let fy = 0.0
+        if nn > 0.0 {
+            let (alx, aly) = align_force(b.vx, b.vy, avx / nn, avy / nn, 0.65)
+            fx += (ax / nn) * 0.35 + alx + sx * 150.0 * f.scale
+            fy += (ay / nn) * 0.35 + aly + sy * 150.0 * f.scale
+        }
+        let u = (b.x - homeX) / f.scale
+        let v = (b.y - homeY) / f.scale
+        let orbitX = 0.0 - v * 0.40
+        let orbitY = u * 0.19
+        fx += (orbitX * f.scale - b.vx) * 1.15
+        fy += (orbitY * f.scale - b.vy) * 1.15
+        let er = std.f32.hypot(u / 410.0, v / 195.0)
+        if er > 0.72 {
+            fx -= (u / 410.0) * (er - 0.72) * 420.0 * f.scale
+            fy -= (v / 195.0) * (er - 0.72) * 420.0 * f.scale
+        }
+        let threat = 0.0
+        let hx = b.x - f.hawk.x
+        let hy = b.y - f.hawk.y
+        let hd = std.f32.hypot(hx, hy)
+        let hs = fear_strength(hd, fearR)
+        if hs > 0.0 {
+            let inf = std.f32.pow(hs, 0.85)
+            fx += (hx / (hd + 0.001)) * 300.0 * f.scale * inf
+            fy += (hy / (hd + 0.001)) * 300.0 * f.scale * inf
+            threat = std.f32.min(1.0, hs * 1.7)
+        }
+        for mi in 0u64..f.marks.len() {
+            let m = f.marks[mi]
+            let dx = if m.predator { b.x - m.x } else { m.x - b.x }
+            let dy = if m.predator { b.y - m.y } else { m.y - b.y }
+            let d = std.f32.hypot(dx, dy) + 0.001
+            let e = envelope(m.age, m.life)
+            if m.predator {
+                let st = fear_strength(d, fearR) * e
+                fx += (dx / d) * 280.0 * f.scale * st
+                fy += (dy / d) * 280.0 * f.scale * st
+                threat = std.f32.max(threat, st)
+            } else {
+                let pull = std.f32.clamp((d - 100.0 * f.scale) / (180.0 * f.scale), -0.5, 1.0)
+                fx += (dx / d * pull * 230.0 - dy / d * 90.0) * f.scale * e
+                fy += (dy / d * pull * 230.0 + dx / d * 90.0) * f.scale * e
+            }
+        }
+        f.birds[i].fear = std.f32.max(threat, b.fear * std.f32.exp(0.0 - dt * 1.8))
+        let margin = 45.0 * f.scale
+        if b.x < margin { fx += (margin - b.x) * 14.0 }
+        if b.x > f.w - margin { fx -= (b.x - f.w + margin) * 14.0 }
+        if b.y < margin + 25.0 * f.scale { fy += (margin + 25.0 * f.scale - b.y) * 14.0 }
+        if b.y > f.h * 0.84 { fy -= (b.y - f.h * 0.84) * 14.0 }
+        let (nvx, nvy) = clamp_speed(b.vx + fx * dt, b.vy + fy * dt, 55.0 * f.scale, (155.0 + f.birds[i].fear * 135.0) * f.scale)
+        next_vx[i] = nvx
+        next_vy[i] = nvy
+    }
+    for i in 0u64..f.birds.len() {
+        f.birds[i].vx = next_vx[i]
+        f.birds[i].vy = next_vy[i]
+        f.birds[i].x = std.f32.clamp(f.birds[i].x + f.birds[i].vx * dt, 0.0, f.w - 0.01)
+        f.birds[i].y = std.f32.clamp(f.birds[i].y + f.birds[i].vy * dt, 0.0, f.h - 0.01)
+    }
+}
