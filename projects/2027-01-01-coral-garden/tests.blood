@@ -1,0 +1,137 @@
+namespace coral
+
+test "laplacian of a uniform field is zero" {
+    let field: Vec<f32> = Vec.filled(64, 0.4f32)
+    for y in 0..8u64 {
+        for x in 0..8u64 {
+            assert std.f32.abs(laplacian(field, 8u64, x, y)) < 0.00001f32
+        }
+    }
+}
+
+test "laplacian diffuses across wraparound edges" {
+    let g = new_garden(8u64)
+    g.seed(0i32, 0i32, 1i32)
+    assert g.v[0] >= 0.85f32
+    assert g.v[7] >= 0.85f32
+    assert g.v[56] >= 0.85f32
+    assert g.v[63] >= 0.85f32
+    assert laplacian(g.v, 8u64, 0u64, 0u64) < 0.0f32
+    let h = new_garden(8u64)
+    h.seed(-1i32, 8i32, 0i32)
+    assert h.v[7] >= 0.85f32
+    assert laplacian(h.v, 8u64, 0u64, 0u64) > 0.0f32
+}
+
+test "seeding sets v and lowers u" {
+    let g = new_garden(32u64)
+    g.seed(16i32, 16i32, 3i32)
+    let i: u64 = 16u64 * 32u64 + 16u64
+    assert g.v[i] >= 0.85f32 && g.v[i] <= 1.0f32
+    assert g.u[i] == 0.5f32
+    assert g.v[0] == 0.0f32
+    assert g.u[0] == 1.0f32
+}
+
+test "equilibrium remains unchanged" {
+    let g = new_garden(8u64)
+    g.step()
+    for i in 0..64u64 {
+        assert g.u[i] == 1.0f32
+        assert g.v[i] == 0.0f32
+    }
+}
+
+test "steps preserve chemical bounds for every preset" {
+    let g = new_garden(16u64)
+    g.seed(8i32, 8i32, 3i32)
+    for p in 0..4u32 {
+        assert g.set_preset(p)
+        for _ in 0..12 {
+            g.step()
+        }
+        for i in 0..g.u.len() {
+            assert g.u[i] >= 0.0f32 && g.u[i] <= 1.0f32
+            assert g.v[i] >= 0.0f32 && g.v[i] <= 1.0f32
+        }
+    }
+    assert g.v[8u64 * 16u64 + 12u64] > 0.0f32
+}
+
+test "preset switching changes feed and kill" {
+    let g = new_garden(8u64)
+    assert g.params == Params { feed: 0.0545f32, kill: 0.062f32 }
+    assert g.set_preset(1u32)
+    assert g.params == Params { feed: 0.022f32, kill: 0.051f32 }
+    assert g.set_preset(2u32)
+    assert g.params == Params { feed: 0.035f32, kill: 0.063f32 }
+    assert g.set_preset(3u32)
+    assert g.params == Params { feed: 0.037f32, kill: 0.060f32 }
+    assert !g.set_preset(4u32)
+    assert g.preset == 3u32
+    assert g.set_preset(0u32)
+    assert g.params.feed == 0.0545f32
+}
+
+test "rendering maps empty and seeded cells to opaque palette colors" {
+    let g = new_garden(16u64)
+    g.seed(8i32, 8i32, 3i32)
+    g.render()
+    assert g.pixels.len() == 1024u64
+    assert g.pixels[0] == 3u8 && g.pixels[2] == 36u8
+    let o: u64 = (8u64 * 16u64 + 8u64) * 4u64
+    assert g.pixels[o] > 200u8
+    assert g.pixels[o] > g.pixels[o + 2]
+    for i in 0..256u64 { assert g.pixels[i * 4u64 + 3u64] == 255u8 }
+}
+
+test "dragging paints a continuous stroke" {
+    let g = new_garden(64u64)
+    g.pointer(0.1f32, 0.5f32, 0u32)
+    g.pointer(0.9f32, 0.5f32, 1u32)
+    g.pointer(0.9f32, 0.5f32, 2u32)
+    for x in 7..57u64 { assert g.v[32u64 * 64u64 + x] > 0.0f32 }
+    g.pointer(0.5f32, 0.1f32, 1u32)
+    assert g.v[6u64 * 64u64 + 32u64] == 0.0f32
+}
+
+test "reset clears old growth and restores starter seeds" {
+    let g = new_garden(64u64)
+    g.seed(0i32, 0i32, 1i32)
+    let _ = g.set_preset(2u32)
+    g.reset()
+    assert g.v[0] == 0.0f32
+    assert g.v[32u64 * 64u64 + 32u64] > 0.0f32
+    assert g.preset == 2u32
+}
+
+test "demo starts seeded cycles presets and pauses" {
+    let g = new_garden(16u64)
+    g.demo = true
+    g.reset()
+    let total: f32 = 0.0f32
+    for value in g.v { total += value }
+    assert total > 0.0f32
+    g.cycle_steps = 3999u64
+    g.frame(16.7f32)
+    assert g.preset == 1u32
+    assert g.params == preset_params(1u32)
+    g.paused = true
+    let before_pause = g.cycle_steps
+    g.frame(16.7f32)
+    assert g.cycle_steps == before_pause
+}
+
+test "every preset sustains a visible pattern" {
+    for preset in 0..4u32 {
+        let g = new_garden(32u64)
+        let _ = g.set_preset(preset)
+        g.seed(16i32, 16i32, 5i32)
+        for _ in 0..200 { g.step() }
+        let active: u64 = 0u64
+        for value in g.v {
+            if value > 0.1f32 { active += 1u64 }
+        }
+        assert active > 10u64
+    }
+}

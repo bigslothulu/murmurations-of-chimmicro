@@ -1,0 +1,409 @@
+/// Gray-Scott reaction diffusion on a toroidal square grid.
+namespace coral
+
+@derive(Copy, Eq)
+pub struct Params {
+    pub feed: f32
+    pub kill: f32
+}
+
+pub struct Garden {
+    pub n: u64
+    pub u: Vec<f32>
+    pub v: Vec<f32>
+    pub next_u: Vec<f32>
+    pub next_v: Vec<f32>
+    pub pixels: Vec<u8>
+    pub palette: Vec<u8>
+    pub preset: u32
+    pub params: Params
+    pub demo: bool
+    pub paused: bool
+    pub cycle_steps: u64
+    pub rng: u32
+    pub accum: f32
+    pub drawing: bool
+    pub last_x: i32
+    pub last_y: i32
+}
+
+pub fn preset_params(id: u32) -> Params {
+    if id == 1 { return Params { feed: 0.022f32, kill: 0.051f32 } }
+    if id == 2 { return Params { feed: 0.035f32, kill: 0.063f32 } }
+    if id == 3 { return Params { feed: 0.037f32, kill: 0.060f32 } }
+    Params { feed: 0.0545f32, kill: 0.062f32 }
+}
+
+@inline(always)
+pub fn unit(x: f32) -> f32 {
+    if x > 1.0f32 { return 1.0f32 }
+    if x < 0.0f32 { return 0.0f32 }
+    if x != x { return 0.0f32 }
+    x
+}
+
+pub fn wrap(x: i32, n: u64) -> u64 {
+    let m = n.to_i32()
+    let r = x % m
+    if r < 0 { return (r + m).to_u64() }
+    r.to_u64()
+}
+
+@inline(always)
+priv fn before(x: u64, n: u64) -> u64 {
+    if x == 0 { n - 1 } else { x - 1 }
+}
+
+@inline(always)
+priv fn after(x: u64, n: u64) -> u64 {
+    if x + 1 == n { 0 } else { x + 1 }
+}
+
+pub fn laplacian(field: [f32], n: u64, x: u64, y: u64) -> f32 {
+    let l = before(x, n)
+    let r = after(x, n)
+    let row = y * n
+    let up = before(y, n) * n
+    let down = after(y, n) * n
+    0.2f32 * (field[row + l] + field[row + r] + field[up + x] + field[down + x])
+        + 0.05f32 * (field[up + l] + field[up + r] + field[down + l] + field[down + r])
+        - field[row + x]
+}
+
+@derive(Copy)
+priv struct Stop {
+    pub at: f32
+    pub r: f32
+    pub g: f32
+    pub b: f32
+}
+
+priv fn mix_channel(a: f32, b: f32, t: f32) -> u8 {
+    (a + (b - a) * t + 0.5f32).to_u8()
+}
+
+priv fn make_palette() -> Vec<u8> {
+    let stops: Vec<Stop> = [
+        Stop { at: 0.00f32, r: 3.0f32, g: 12.0f32, b: 36.0f32 },
+        Stop { at: 0.12f32, r: 5.0f32, g: 35.0f32, b: 75.0f32 },
+        Stop { at: 0.28f32, r: 12.0f32, g: 66.0f32, b: 111.0f32 },
+        Stop { at: 0.43f32, r: 91.0f32, g: 66.0f32, b: 132.0f32 },
+        Stop { at: 0.58f32, r: 194.0f32, g: 72.0f32, b: 125.0f32 },
+        Stop { at: 0.73f32, r: 244.0f32, g: 112.0f32, b: 119.0f32 },
+        Stop { at: 0.87f32, r: 255.0f32, g: 158.0f32, b: 101.0f32 },
+        Stop { at: 1.00f32, r: 255.0f32, g: 224.0f32, b: 166.0f32 }
+    ]
+    let p: Vec<u8> = Vec.filled(768, 0u8)
+    for i in 0..256u64 {
+        let t = i.to_f32() / 255.0f32
+        for j in 0..7u64 {
+            let a = stops[j]
+            let b = stops[j + 1]
+            if t >= a.at && t <= b.at {
+                let f = (t - a.at) / (b.at - a.at)
+                p[i * 3] = mix_channel(a.r, b.r, f)
+                p[i * 3 + 1] = mix_channel(a.g, b.g, f)
+                p[i * 3 + 2] = mix_channel(a.b, b.b, f)
+            }
+        }
+    }
+    p
+}
+
+pub fn new_garden(size: u64) -> Garden {
+    let n = if size < 3 { 3u64 } else { size }
+    let count = n * n
+    let pixels: Vec<u8> = Vec.filled(count * 4, 0u8)
+    for i in 0..count { pixels[i * 4 + 3] = 255u8 }
+    Garden {
+        n: n,
+        u: Vec.filled(count, 1.0f32),
+        v: Vec.filled(count, 0.0f32),
+        next_u: Vec.filled(count, 1.0f32),
+        next_v: Vec.filled(count, 0.0f32),
+        pixels: move pixels,
+        palette: make_palette(),
+        preset: 0u32,
+        params: preset_params(0u32),
+        demo: false,
+        paused: false,
+        cycle_steps: 0u64,
+        rng: 2463534242u32,
+        accum: 0.0f32,
+        drawing: false,
+        last_x: 0i32,
+        last_y: 0i32
+    }
+}
+
+@overflow(wrap)
+pub fn Garden.random(mut g: Garden) -> u32 {
+    let x = g.rng
+    x ^= x << 13u32
+    x ^= x >> 17u32
+    x ^= x << 5u32
+    g.rng = x
+    x
+}
+
+pub fn Garden.seed(mut g: Garden, cx: i32, cy: i32, radius: i32) {
+    let n = g.n
+    let r = if radius < 0 { 0i32 } else if radius > n.to_i32() { n.to_i32() } else { radius }
+    for dy in -r..=r {
+        let y = wrap(wrap(cy, n).to_i32() + dy, n)
+        for dx in -r..=r {
+            if dx * dx + dy * dy <= r * r + r {
+                let x = wrap(wrap(cx, n).to_i32() + dx, n)
+                let i = y * n + x
+                let noise = (g.random() % 1000u32).to_f32() / 1000.0f32
+                g.u[i] = 0.5f32
+                g.v[i] = 0.85f32 + 0.15f32 * noise
+            }
+        }
+    }
+}
+
+pub fn Garden.brush(g: Garden) -> i32 {
+    let r = (g.n / 40u64).to_i32()
+    if r < 1 { 1i32 } else { r }
+}
+
+pub fn Garden.scatter(mut g: Garden, count: u32) {
+    for _ in 0..count {
+        let margin = g.n / 10u64
+        let span = g.n - 2u64 * margin
+        let x = margin + g.random().to_u64() % span
+        let y = margin + g.random().to_u64() % span
+        let r = g.brush() + 1i32
+        g.seed(x.to_i32(), y.to_i32(), r)
+    }
+}
+
+pub fn Garden.scatter_demo(mut g: Garden) {
+    // One jittered seed in each of nine regions gives even coverage.
+    for j in 0..9u64 {
+        let cell = g.n / 3u64
+        let jitter = g.n / 8u64
+        let x = (j % 3u64) * cell + cell / 2u64 + g.random().to_u64() % jitter - jitter / 2u64
+        let y = (j / 3u64) * cell + cell / 2u64 + g.random().to_u64() % jitter - jitter / 2u64
+        let r = g.brush() + 1i32
+        g.seed(x.to_i32(), y.to_i32(), r)
+    }
+}
+
+pub fn Garden.clear(mut g: Garden) {
+    for i in 0..g.u.len() {
+        g.u[i] = 1.0f32
+        g.v[i] = 0.0f32
+        g.next_u[i] = 1.0f32
+        g.next_v[i] = 0.0f32
+    }
+    g.cycle_steps = 0u64
+    g.accum = 0.0f32
+    g.drawing = false
+}
+
+pub fn Garden.set_preset(mut g: Garden, id: u32) -> bool {
+    if id > 3u32 { return false }
+    g.preset = id
+    g.params = preset_params(id)
+    g.cycle_steps = 0u64
+    true
+}
+
+pub fn Garden.reset(mut g: Garden) {
+    g.clear()
+    if g.demo {
+        g.scatter_demo()
+    } else {
+        let n = g.n.to_i32()
+        let r = g.brush() + 1i32
+        g.seed(n / 2, n / 2, r + 1i32)
+        g.seed(n / 4, n / 3, r)
+        g.seed(n * 3 / 4, n * 2 / 3, r)
+    }
+}
+
+pub fn Garden.step(mut g: Garden) {
+    let n = g.n
+    let f = g.params.feed
+    let k = g.params.kill
+    for y in 0..n {
+        let row = y * n
+        let up = before(y, n) * n
+        let down = after(y, n) * n
+        let l: u64 = n - 1u64
+        for x in 0..n {
+            let r = if x + 1u64 == n { 0u64 } else { x + 1u64 }
+            let i = row + x
+            let a = row + l
+            let b = row + r
+            let c = up + x
+            let d = down + x
+            let e = up + l
+            let h = up + r
+            let p = down + l
+            let q = down + r
+            let u = g.u[i]
+            let v = g.v[i]
+            let lu = (0.2f32 * (g.u[a] + g.u[b] + g.u[c] + g.u[d])) + (0.05f32 * (g.u[e] + g.u[h] + g.u[p] + g.u[q])) - u
+            let lv = (0.2f32 * (g.v[a] + g.v[b] + g.v[c] + g.v[d])) + (0.05f32 * (g.v[e] + g.v[h] + g.v[p] + g.v[q])) - v
+            let reaction = u * v * v
+            g.next_u[i] = unit(u + lu - reaction + f * (1.0f32 - u))
+            g.next_v[i] = unit(v + 0.5f32 * lv + reaction - (f + k) * v)
+            l = x
+        }
+    }
+    std.mem.swap(mut g.u, mut g.next_u)
+    std.mem.swap(mut g.v, mut g.next_v)
+}
+
+pub fn Garden.render(mut g: Garden) {
+    let n = g.n
+    for y in 0..n {
+        let prev = before(y, n) * n
+        for x in 0..n {
+            let i = y * n + x
+            let v = g.v[i]
+            // Soft relief shading gives the coral a rounded, lit surface.
+            let neighbor = g.v[prev + before(x, n)]
+            let shade = (neighbor - v) * 0.65f32
+            let t = unit(v * 2.85f32 - shade)
+            let c = (t * 255.0f32 + 0.5f32).to_u64() * 3u64
+            let o = i * 4u64
+            g.pixels[o] = g.palette[c]
+            g.pixels[o + 1] = g.palette[c + 1]
+            g.pixels[o + 2] = g.palette[c + 2]
+        }
+    }
+}
+
+pub fn Garden.frame(mut g: Garden, dt_ms: f32) {
+    if !g.paused {
+        let dt = if dt_ms > 50.0f32 { 50.0f32 } else if dt_ms > 0.0f32 { dt_ms } else { 0.0f32 }
+        // 480 simulation steps per second (8 per 60 Hz frame), independent of display refresh rate.
+        g.accum += dt * 0.48f32
+        let wanted = g.accum.to_u64()
+        g.accum -= wanted.to_f32()
+        // Drop excess work on slow devices instead of letting frames get slower.
+        let steps = if wanted > 12u64 { 12u64 } else { wanted }
+        for _ in 0..steps {
+            g.step()
+            g.cycle_steps += 1u64
+            if g.demo {
+                if g.cycle_steps == 1600u64 || g.cycle_steps == 2800u64 {
+                    g.scatter(2u32)
+                }
+                if g.cycle_steps >= 4000u64 {
+                    let next = (g.preset + 1u32) % 4u32
+                    let _ = g.set_preset(next)
+                    g.clear()
+                    g.scatter_demo()
+                }
+            }
+        }
+    }
+    g.render()
+}
+
+pub fn Garden.line(mut g: Garden, x0: i32, y0: i32, x1: i32, y1: i32) {
+    let dx = x1 - x0
+    let dy = y1 - y0
+    let ax = std.i32.abs(dx)
+    let ay = std.i32.abs(dy)
+    let dist = if ax > ay { ax } else { ay }
+    let r = g.brush()
+    let spacing = if r > 2 { r / 2 } else { 1i32 }
+    let t: i32 = spacing
+    while t < dist {
+        let x = x0 + dx * t / dist
+        let y = y0 + dy * t / dist
+        g.seed(x, y, r)
+        t += spacing
+    }
+    g.seed(x1, y1, r)
+}
+
+/// phase: 0 = begin, 1 = drag, 2 = end. Coordinates are normalized to the canvas.
+pub fn Garden.pointer(mut g: Garden, nx: f32, ny: f32, phase: u32) {
+    if phase == 2u32 {
+        g.drawing = false
+        return
+    }
+    let max = (g.n - 1u64).to_f32()
+    let x = (unit(nx) * max + 0.5f32).to_i32()
+    let y = (unit(ny) * max + 0.5f32).to_i32()
+    if phase == 0u32 {
+        let r = g.brush()
+        g.seed(x, y, r)
+        g.drawing = true
+    } else if phase == 1u32 && g.drawing {
+        let x0 = g.last_x
+        let y0 = g.last_y
+        if x == x0 && y == y0 { return }
+        g.line(x0, y0, x, y)
+    }
+    g.last_x = x
+    g.last_y = y
+}
+
+@export("coral_new")
+pub fn create(demo: u32) -> u64 {
+    let g = new_garden(256u64)
+    g.demo = demo != 0u32
+    g.reset()
+    match std.hot.try_box_new(move g) {
+        .Ok(h) => h,
+        .Err(_) => 0u64,
+    }
+}
+
+@export("coral_frame")
+pub fn export_frame(h: u64, dt_ms: f32, mut out: [u8]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Garden>(h) else { return 4294967295u32 }
+    g.frame(dt_ms)
+    let _ = std.slice.copy_bytes(mut out, g.pixels)
+    let status = g.preset | (if g.demo { 4u32 } else { 0u32 }) | (if g.paused { 8u32 } else { 0u32 })
+    let _ = std.hot.try_box_put<Garden>(h, move g)
+    status
+}
+
+/// command: 0..3 choose preset, 4 reset, 5 toggle demo, 6 toggle pause.
+@export("coral_command")
+pub fn export_command(h: u64, command: u32) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Garden>(h) else { return 0u32 }
+    if command < 4u32 {
+        g.demo = false
+        let _ = g.set_preset(command)
+        // A fresh pair of seeds helps the newly selected pattern establish itself.
+        g.scatter(2u32)
+    } else if command == 4u32 {
+        g.reset()
+    } else if command == 5u32 {
+        g.demo = !g.demo
+        if g.demo {
+            let _ = g.set_preset(0u32)
+            g.reset()
+            g.paused = false
+        }
+    } else if command == 6u32 {
+        g.paused = !g.paused
+    }
+    let _ = std.hot.try_box_put<Garden>(h, move g)
+    1u32
+}
+
+@export("coral_pointer")
+pub fn export_pointer(h: u64, x: f32, y: f32, phase: u32) {
+    let .Some(g) = std.hot.try_box_take<Garden>(h) else { return }
+    g.pointer(x, y, phase)
+    let _ = std.hot.try_box_put<Garden>(h, move g)
+}
+
+@export("coral_param")
+pub fn export_param(h: u64, which: u32) -> f32 {
+    let .Some(g) = std.hot.try_box_take<Garden>(h) else { return 0.0f32 }
+    let result = if which == 0u32 { g.params.feed } else { g.params.kill }
+    let _ = std.hot.try_box_put<Garden>(h, move g)
+    result
+}

@@ -30,3 +30,11 @@ Toolchain: Blood `0.0.29`. Web host: blood-web at `98c9d05c78384852852ad37d87c95
 - Murmuration still stores birds as an array of structs rather than separate typed arrays. After caching the sky and reusing grid buffers, headless FPS is close to the JS build.
 - Murmuration’s `?birds=` and `?seed=` query params are JS-only.
 - Blood canvases render at 1× device pixel ratio.
+
+## Coral Garden (Blood 0.0.30)
+
+- Coral Garden is a direct Blood-to-WebAssembly build, not a blood-web island. `package.blood` exports `coral_*`, and `blood build coral --target wasm32-unknown --emit cdylib --release -o coral.wasm` produced a module with zero imports. The published folder includes that prebuilt `coral.wasm`.
+- The browser host calls `__wasm_call_ctors()` once when it is exported. JS numbers map to `f32`/`u32`; `u64` values are BigInt. A `[T]` or `mut [T]` export parameter becomes two JS arguments, pointer and length. Allocate host-visible buffers with `blood_alloc(n, 16) >>> 0`, and recreate typed-array views after calls because memory can grow. Serve the folder over HTTP.
+- Blood 0.0.30 has no mutable globals. Coral Garden stores owned state with `std.hot.try_box_new(move value)` and uses the returned `u64` handle. Exports take the box with `std.hot.try_box_take`, mutate it, then put it back with `std.hot.try_box_put`. Pixels are copied into a JS-provided slice with `std.slice.copy_bytes`.
+- `std.mem.swap(mut g.u, mut g.next_u)` works on struct fields. Every double-buffered field has to be swapped; skipping the V swap froze the simulation.
+- WebAssembly builds need Clang 16+ and `wasm-ld`. Tests can run with `blood test`, `blood test --release`, or `blood test --engine vm` when Clang is unavailable.
