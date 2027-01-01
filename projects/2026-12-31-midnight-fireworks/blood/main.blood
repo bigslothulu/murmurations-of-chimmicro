@@ -19,6 +19,8 @@ pub struct State {
     pub demo_i: u32
     pub dpr: f32
     pub last_kind: u8
+    pub menu_open: bool
+    pub menu_hi: u8
 }
 
 @derive(Eq)
@@ -32,12 +34,17 @@ pub enum Msg {
     KindText(str)
     Count
     Mute
+    ToggleMenu
+    OpenMenu
+    CloseMenu
+    MenuKey(web.WindowKeyEvent)
 }
 
 pub fn init(move _p: Props) -> State {
     State {
         show: Show.new(1280.0, 720.0), fps: 0.0, frames: 0u32, fps_t: 0.0, count_t: 0.0, finale_t: 0.0,
         status: "Make a wish", dragging: false, drag_x: 0.0, drag_y: 0.0, drag_t: 0.0, demo: false, demo_i: 0u32, dpr: 1.0, last_kind: 0u8,
+        menu_open: false, menu_hi: 0u8,
     }
 }
 
@@ -45,6 +52,7 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame({ fe => Msg.Tick(fe) })
     sub.window_resize({ r => Msg.Resize(r) })
     sub.resize("cv", web.Target.Select("#cv"), { r => Msg.Resize(r) })
+    sub.window_key("keys", web.WindowKeyOptions {}, { move ev => Msg.MenuKey(ev) })
 }
 
 priv fn boom(s: State, mut cmds: web.Cmds<Msg>, x: f32) {
@@ -93,15 +101,39 @@ priv fn kind_value(kind: u8) -> str {
     if kind == 1u8 { "peony" } else if kind == 2u8 { "chrysanthemum" } else if kind == 3u8 { "ring" } else if kind == 4u8 { "willow" } else if kind == 5u8 { "heart" } else if kind == 6u8 { "2027" } else { "auto" }
 }
 
+priv fn kind_label(kind: u8) -> str {
+    if kind == 1u8 { "Peony" } else if kind == 2u8 { "Chrysanthemum" } else if kind == 3u8 { "Ring" } else if kind == 4u8 { "Golden willow" } else if kind == 5u8 { "Heart" } else if kind == 6u8 { "2027" } else { "Mixed fireworks" }
+}
+
+priv fn kind_opt_id(kind: u8) -> str {
+    if kind == 1u8 { "#type-opt-1" } else if kind == 2u8 { "#type-opt-2" } else if kind == 3u8 { "#type-opt-3" } else if kind == 4u8 { "#type-opt-4" } else if kind == 5u8 { "#type-opt-5" } else if kind == 6u8 { "#type-opt-6" } else { "#type-opt-0" }
+}
+
+priv fn kind_opt_attr(kind: u8) -> str {
+    if kind == 1u8 { "type-opt-1" } else if kind == 2u8 { "type-opt-2" } else if kind == 3u8 { "type-opt-3" } else if kind == 4u8 { "type-opt-4" } else if kind == 5u8 { "type-opt-5" } else if kind == 6u8 { "type-opt-6" } else { "type-opt-0" }
+}
+
 priv fn kind_name(kind: u8) -> str {
     if kind == 1u8 { "chrysanthemum" } else if kind == 2u8 { "ring" } else if kind == 3u8 { "willow" } else if kind == 4u8 { "heart" } else if kind == 5u8 { "2027" } else { "peony" }
 }
 
-priv fn type_option(mut v: web.View<Msg>, value: str, label: str, selected: bool) {
-    v.el("option", web.Attrs {}) { mut v =>
-        v.attr("value", value)
-        if selected { v.attr("selected", "") }
-        v.text(label)
+priv fn type_choice(mut v: web.View<Msg>, kind: u8, selected: u8, hi: u8) {
+    let on = kind == selected
+    let lit = kind == hi
+    v.el("li", web.Attrs { role: "none" }) { mut v =>
+        v.el("button", web.Attrs {
+            key: kind_opt_attr(kind),
+            id: kind_opt_attr(kind),
+            class: if on { "choice on" } else if lit { "choice hi" } else { "choice" },
+            role: "option",
+        }) { mut v =>
+            v.attr("type", "button")
+            v.attr("data-value", kind_value(kind))
+            v.aria(.Selected(on))
+            v.on_click(Msg.Kind(kind))
+            v.text(kind_label(kind))
+            if on { v.el("span", web.Attrs { class: "mark", decorative: true }) { mut v => v.text("✓") } }
+        }
     }
 }
 
@@ -416,12 +448,21 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             }
         }
         .Up(_ev) => { s.dragging = false }
-        .Kind(k) => { s.show.kind = k; s.show.idle = 0.0 }
+        .Kind(k) => {
+            s.show.kind = k
+            s.menu_hi = k
+            s.menu_open = false
+            s.show.idle = 0.0
+            cmds.focus_target(web.Target.Select("#type"))
+        }
         .KindText(v) => {
             s.show.kind = if v == "peony" { 1u8 } else if v == "chrysanthemum" { 2u8 } else if v == "ring" { 3u8 } else if v == "willow" { 4u8 } else if v == "heart" { 5u8 } else if v == "2027" { 6u8 } else { 0u8 }
+            s.menu_hi = s.show.kind
+            s.menu_open = false
             s.show.idle = 0.0
         }
         .Count => {
+            s.menu_open = false
             s.show.countdown = 10
             s.count_t = 0.0
             s.finale_t = 0.0
@@ -431,10 +472,62 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.demo = false
         }
         .Mute => {
+            s.menu_open = false
             s.show.muted = !s.show.muted
             let a = web.AudioBuffer.new()
             a.set_muted(s.show.muted)
             cmds.audio(a.to_vec())
+        }
+        .ToggleMenu => {
+            if s.menu_open { s.menu_open = false }
+            else {
+                s.menu_open = true
+                s.menu_hi = s.show.kind
+                cmds.focus_target(web.Target.Select(kind_opt_id(s.menu_hi)))
+            }
+        }
+        .OpenMenu => {
+            s.menu_open = true
+            s.menu_hi = s.show.kind
+            cmds.focus_target(web.Target.Select(kind_opt_id(s.menu_hi)))
+        }
+        .CloseMenu => {
+            s.menu_open = false
+            cmds.focus_target(web.Target.Select("#type"))
+        }
+        .MenuKey(ev) => {
+            let key = ev.key.key
+            if s.menu_open {
+                if key == "Escape" {
+                    s.menu_open = false
+                    cmds.focus_target(web.Target.Select("#type"))
+                    cmds.prevent_default()
+                } else if key == "ArrowDown" {
+                    let next = s.menu_hi.to_i32() + 1
+                    s.menu_hi = if next > 6 { 0u8 } else { next.to_u8() }
+                    cmds.focus_target(web.Target.Select(kind_opt_id(s.menu_hi)))
+                    cmds.prevent_default()
+                } else if key == "ArrowUp" {
+                    let next = s.menu_hi.to_i32() - 1
+                    s.menu_hi = if next < 0 { 6u8 } else { next.to_u8() }
+                    cmds.focus_target(web.Target.Select(kind_opt_id(s.menu_hi)))
+                    cmds.prevent_default()
+                } else if key == "Enter" || key == " " {
+                    s.show.kind = s.menu_hi
+                    s.menu_open = false
+                    s.show.idle = 0.0
+                    cmds.focus_target(web.Target.Select("#type"))
+                    cmds.prevent_default()
+                } else if key == "Home" {
+                    s.menu_hi = 0u8
+                    cmds.focus_target(web.Target.Select("#type-opt-0"))
+                    cmds.prevent_default()
+                } else if key == "End" {
+                    s.menu_hi = 6u8
+                    cmds.focus_target(web.Target.Select("#type-opt-6"))
+                    cmds.prevent_default()
+                }
+            }
         }
     }
 }
@@ -446,22 +539,44 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             v.on(web.POINTER_MOVE, web.Listen { prevent: true }, { ev => .Some(Msg.Move(ev)) })
             v.on(web.POINTER_UP, web.Listen {}, { ev => .Some(Msg.Up(ev)) })
         }
+        if s.menu_open {
+            v.el("button", web.Attrs { key: "scrim", class: "scrim", label: "Close firework types" }) { mut v =>
+                v.attr("type", "button")
+                v.on_click(Msg.CloseMenu)
+            }
+        }
         v.el("header", web.Attrs {}) { mut v =>
             v.el("div", web.Attrs {}) { mut v =>
                 v.el("p", web.Attrs { class: "eye" }) { mut v => v.text("December 31 · A little magic for 2027") }
-                v.el("h1", web.Attrs {}) { mut v => v.text("Midnight Fireworks") }
+                v.el("h1", web.Attrs {}) { mut v =>
+                    v.text("Midnight ")
+                    v.el("em", web.Attrs {}) { mut v => v.text("Fireworks") }
+                }
             }
-            v.el("nav", web.Attrs {}) { mut v =>
-                v.el("select", web.Attrs { id: "type", label: "Firework type" }) { mut v =>
-                    type_option(mut v, "auto", "Mixed fireworks", s.show.kind == 0u8)
-                    type_option(mut v, "peony", "Peony", s.show.kind == 1u8)
-                    type_option(mut v, "chrysanthemum", "Chrysanthemum", s.show.kind == 2u8)
-                    type_option(mut v, "ring", "Ring", s.show.kind == 3u8)
-                    type_option(mut v, "willow", "Golden willow", s.show.kind == 4u8)
-                    type_option(mut v, "heart", "Heart", s.show.kind == 5u8)
-                    type_option(mut v, "2027", "2027", s.show.kind == 6u8)
-                    v.value(kind_value(s.show.kind))
-                    v.on(web.CHANGE, web.Listen {}, { ev => .Some(Msg.KindText(ev.value.clone())) })
+            v.el("nav", web.Attrs { label: "Firework controls" }) { mut v =>
+                v.el("div", web.Attrs { class: "picker", key: "picker" }) { mut v =>
+                    v.el("button", web.Attrs { key: "type", id: "type", class: "type-btn", label: "Firework type" }) { mut v =>
+                        v.attr("type", "button")
+                        v.attr("aria-haspopup", "listbox")
+                        v.attr("aria-controls", "type-list")
+                        v.aria(.Expanded(s.menu_open))
+                        v.on_click(Msg.ToggleMenu)
+                        v.on(web.KEY_DOWN, web.Listen {}, { ev =>
+                            if ev.key == "ArrowDown" || ev.key == "ArrowUp" { .Some(Msg.OpenMenu) } else if ev.key == "Escape" { .Some(Msg.CloseMenu) } else { .None }
+                        })
+                        v.text(kind_label(s.show.kind))
+                    }
+                    if s.menu_open {
+                        v.el("ul", web.Attrs { id: "type-list", class: "type-list", role: "listbox", label: "Firework type" }) { mut v =>
+                            type_choice(mut v, 0u8, s.show.kind, s.menu_hi)
+                            type_choice(mut v, 1u8, s.show.kind, s.menu_hi)
+                            type_choice(mut v, 2u8, s.show.kind, s.menu_hi)
+                            type_choice(mut v, 3u8, s.show.kind, s.menu_hi)
+                            type_choice(mut v, 4u8, s.show.kind, s.menu_hi)
+                            type_choice(mut v, 5u8, s.show.kind, s.menu_hi)
+                            type_choice(mut v, 6u8, s.show.kind, s.menu_hi)
+                        }
+                    }
                 }
                 v.button("cd", if s.show.countdown >= 0 { if s.show.finale { "Grand finale…" } else { "Counting down…" } } else { "Countdown" }, Msg.Count, web.ButtonOptions { class: "primary", disabled: s.show.countdown >= 0 })
                 v.button("mute", if s.show.muted { "Sound off" } else { "Sound on" }, Msg.Mute, web.ButtonOptions { label: if s.show.muted { "Unmute sound" } else { "Mute sound" } })
