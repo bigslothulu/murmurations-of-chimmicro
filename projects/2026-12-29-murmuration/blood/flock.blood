@@ -45,6 +45,14 @@ pub struct Flock {
     pub seed: u32
     pub cx: f32
     pub cy: f32
+    pub start: Vec<u32>
+    pub counts: Vec<u32>
+    pub cursor: Vec<u32>
+    pub cell_of: Vec<u32>
+    pub sorted: Vec<u32>
+    pub next_vx: Vec<f32>
+    pub next_vy: Vec<f32>
+    pub buckets: u64
 }
 
 @overflow(wrap)
@@ -101,6 +109,14 @@ pub fn Flock.new(w: f32, h: f32, seed: u32) -> Flock {
         w, h, scale, seed,
         cx: w * 0.5,
         cy: h * 0.44,
+        start: [],
+        counts: [],
+        cursor: [],
+        cell_of: Vec.filled<u32>(N, 0u32),
+        sorted: Vec.filled<u32>(N, 0u32),
+        next_vx: Vec.filled<f32>(N, 0.0),
+        next_vy: Vec.filled<f32>(N, 0.0),
+        buckets: 0u64,
     }
     for _i in 0u64..N {
         let angle = f.rand() * std.f32.TAU
@@ -197,28 +213,28 @@ pub fn Flock.step(mut f: Flock, dt: f32) {
     let cols = (f.w / cell).ceil().to_u64() + 1u64
     let rows = (f.h / cell).ceil().to_u64() + 1u64
     let buckets = cols * rows
-    let start = Vec.filled<u32>(buckets + 1u64, 0u32)
-    let counts = Vec.filled<u32>(buckets, 0u32)
-    let cell_of = Vec.filled<u32>(f.birds.len(), 0u32)
+    if f.buckets != buckets {
+        f.start = Vec.filled<u32>(buckets + 1u64, 0u32)
+        f.counts = Vec.filled<u32>(buckets, 0u32)
+        f.cursor = Vec.filled<u32>(buckets, 0u32)
+        f.buckets = buckets
+    }
+    for c in 0u64..buckets { f.counts[c] = 0u32 }
+    f.start[0] = 0u32
     for i in 0u64..f.birds.len() {
         let cx = std.f32.clamp((f.birds[i].x / cell).floor(), 0.0, (cols - 1u64).to_f32()).to_u64()
         let cy = std.f32.clamp((f.birds[i].y / cell).floor(), 0.0, (rows - 1u64).to_f32()).to_u64()
         let c = cy * cols + cx
-        cell_of[i] = c.to_u32()
-        counts[c] += 1u32
+        f.cell_of[i] = c.to_u32()
+        f.counts[c] += 1u32
     }
-    for c in 0u64..buckets { start[c + 1u64] = start[c] + counts[c] }
-    let cursor = Vec.filled<u32>(buckets, 0u32)
-    for c in 0u64..buckets { cursor[c] = start[c] }
-    let sorted = Vec.filled<u32>(f.birds.len(), 0u32)
+    for c in 0u64..buckets { f.start[c + 1u64] = f.start[c] + f.counts[c] }
+    for c in 0u64..buckets { f.cursor[c] = f.start[c] }
     for i in 0u64..f.birds.len() {
-        let c = cell_of[i].to_u64()
-        sorted[cursor[c].to_u64()] = i.to_u32()
-        cursor[c] += 1u32
+        let c = f.cell_of[i].to_u64()
+        f.sorted[f.cursor[c].to_u64()] = i.to_u32()
+        f.cursor[c] += 1u32
     }
-
-    let next_vx = Vec.filled<f32>(f.birds.len(), 0.0)
-    let next_vy = Vec.filled<f32>(f.birds.len(), 0.0)
     let R = cell
     let R2 = R * R
     let sepR = 21.0 * f.scale
@@ -228,7 +244,7 @@ pub fn Flock.step(mut f: Flock, dt: f32) {
 
     for i in 0u64..f.birds.len() {
         let b = f.birds[i]
-        let c = cell_of[i].to_u64()
+        let c = f.cell_of[i].to_u64()
         let cx = c % cols
         let cy = c / cols
         let nn: f32 = 0.0
@@ -247,11 +263,11 @@ pub fn Flock.step(mut f: Flock, dt: f32) {
                     let nx = cx.to_i32() + ox - 1
                     if nx >= 0 && nx < cols.to_i32() {
                         let nc = ny.to_u64() * cols + nx.to_u64()
-                        let a0 = start[nc].to_u64()
-                        let b0 = start[nc + 1u64].to_u64()
+                        let a0 = f.start[nc].to_u64()
+                        let b0 = f.start[nc + 1u64].to_u64()
                         let k = a0
                         while k < b0 {
-                            let j = sorted[k].to_u64()
+                            let j = f.sorted[k].to_u64()
                             if j != i {
                                 let dx = f.birds[j].x - b.x
                                 let dy = f.birds[j].y - b.y
@@ -328,12 +344,12 @@ pub fn Flock.step(mut f: Flock, dt: f32) {
         if b.y < margin + 25.0 * f.scale { fy += (margin + 25.0 * f.scale - b.y) * 14.0 }
         if b.y > f.h * 0.84 { fy -= (b.y - f.h * 0.84) * 14.0 }
         let (nvx, nvy) = clamp_speed(b.vx + fx * dt, b.vy + fy * dt, 55.0 * f.scale, (155.0 + f.birds[i].fear * 135.0) * f.scale)
-        next_vx[i] = nvx
-        next_vy[i] = nvy
+        f.next_vx[i] = nvx
+        f.next_vy[i] = nvy
     }
     for i in 0u64..f.birds.len() {
-        f.birds[i].vx = next_vx[i]
-        f.birds[i].vy = next_vy[i]
+        f.birds[i].vx = f.next_vx[i]
+        f.birds[i].vy = f.next_vy[i]
         f.birds[i].x = std.f32.clamp(f.birds[i].x + f.birds[i].vx * dt, 0.0, f.w - 0.01)
         f.birds[i].y = std.f32.clamp(f.birds[i].y + f.birds[i].vy * dt, 0.0, f.h - 0.01)
     }

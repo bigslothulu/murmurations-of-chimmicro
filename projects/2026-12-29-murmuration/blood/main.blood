@@ -10,6 +10,8 @@ pub struct State {
     pub frames: u32
     pub fps_t: f32
     pub ready: bool
+    pub sky_w: f32
+    pub sky_h: f32
 }
 
 @derive(Eq)
@@ -29,6 +31,8 @@ pub fn init(move _p: Props) -> State {
         frames: 0u32,
         fps_t: 0.0,
         ready: false,
+        sky_w: 0.0,
+        sky_h: 0.0,
     }
 }
 
@@ -72,10 +76,25 @@ priv fn draw_hawk(mut c: web.Canvas2d, h: Hawk, scale: f32, time: f32) {
     c.restore()
 }
 
-priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
+@overflow(wrap)
+priv fn paint(mut s: State, mut cmds: web.Cmds<Msg>) {
     let f = s.flock
     let c = web.Canvas2d.new()
     c.size(f.w, f.h, 1.0)
+    if s.sky_w != f.w || s.sky_h != f.h {
+        c.offscreen_begin(1u32, f.w.to_u32(), f.h.to_u32())
+        paint_sky(f, mut c)
+        c.offscreen_end()
+        s.sky_w = f.w
+        s.sky_h = f.h
+    }
+    c.draw_offscreen(1u32, 0.0, 0.0, f.w, f.h)
+    paint_birds(f, mut c)
+    cmds.canvas2d("#cv", c.to_vec())
+}
+
+@overflow(wrap)
+priv fn paint_sky(f: Flock, mut c: web.Canvas2d) {
     let stops = [
         0.0f32, 32.0f32, 35.0f32, 68.0f32, 1.0f32,
         0.25f32, 69.0f32, 64.0f32, 110.0f32, 1.0f32,
@@ -86,36 +105,77 @@ priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
     ]
     c.linear_grad_stops(0.0, 0.0, 0.0, f.h, stops)
     c.fill_rect(0.0, 0.0, f.w, f.h)
+    let sun = [
+        0.0f32, 255.0f32, 224.0f32, 174.0f32, 0.65f32,
+        0.18f32, 255.0f32, 205.0f32, 158.0f32, 0.26f32,
+        1.0f32, 255.0f32, 205.0f32, 158.0f32, 0.0f32,
+    ]
+    c.radial_grad_stops(f.w * 0.77, f.h * 0.72, 0.0, f.w * 0.77, f.h * 0.72, std.f32.max(f.w, f.h) * 0.48, sun)
+    c.fill_rect(0.0, 0.0, f.w, f.h)
     c.fill_rgba(255u8, 235u8, 198u8, 0.85)
     c.begin_path()
     c.arc(f.w * 0.77, f.h * 0.72, 39.0 * f.scale, 0.0, std.f32.TAU, false)
     c.fill()
-    c.fill_rgba(156u8, 109u8, 120u8, 1.0)
-    c.begin_path()
-    c.move_to(0.0, f.h)
-    let i = 0u64
-    while i <= 80u64 {
-        let u = i.to_f32() / 80.0
-        let y = (0.86 + std.f32.sin(u * std.f32.TAU * 1.3) * 0.02) * f.h
-        c.line_to(u * f.w, y)
-        i += 1u64
+    let z = 12345u32
+    for _si in 0u64..115u64 {
+        z = z * 1664525u32 + 1013904223u32
+        let a = z.to_f32() / 4294967296.0
+        z = z * 1664525u32 + 1013904223u32
+        let b = z.to_f32() / 4294967296.0
+        z = z * 1664525u32 + 1013904223u32
+        let d = z.to_f32() / 4294967296.0
+        if b <= 0.56 {
+            c.fill_rgba(255u8, 240u8, 224u8, (0.12 + d * 0.45) * (1.0 - b / 0.6))
+            c.begin_path()
+            c.arc(a * f.w, b * f.h, (0.35 + d * 0.85) * f.scale, 0.0, std.f32.TAU, false)
+            c.fill()
+        }
     }
-    c.line_to(f.w, f.h)
-    c.close_path()
-    c.fill()
-    c.fill_rgba(48u8, 43u8, 67u8, 1.0)
-    c.begin_path()
-    let j = 0u64
-    while j <= 80u64 {
-        let u = j.to_f32() / 80.0
-        let y = (0.93 + std.f32.sin(u * std.f32.TAU * 1.7) * 0.012) * f.h
-        c.line_to(u * f.w, y)
-        j += 1u64
+    let bases = [0.855f32, 0.905f32, 0.955f32]
+    let amps = [0.035f32, 0.025f32, 0.014f32]
+    let freqs = [1.3f32, 2.1f32, 1.7f32]
+    let hr = [156u8, 104u8, 48u8]
+    let hg = [109u8, 78u8, 43u8]
+    let hb = [120u8, 102u8, 67u8]
+    for k in 0u64..3u64 {
+        c.fill_rgba(hr[k], hg[k], hb[k], 1.0)
+        c.begin_path()
+        c.move_to(0.0, f.h)
+        let i = 0u64
+        while i <= 160u64 {
+            let u = i.to_f32() / 160.0
+            let hh = bases[k] + std.f32.sin(u * std.f32.TAU * freqs[k] + k.to_f32() * 1.8) * amps[k] * 0.65 + std.f32.sin(u * std.f32.TAU * 4.3 + k.to_f32()) * amps[k] * 0.25 + std.f32.sin(u * std.f32.TAU * 9.1 + k.to_f32() * 2.0) * amps[k] * 0.1
+            c.line_to(u * f.w, hh * f.h)
+            i += 1u64
+        }
+        c.line_to(f.w, f.h)
+        c.close_path()
+        c.fill()
     }
-    c.line_to(f.w, f.h)
-    c.close_path()
-    c.fill()
+    c.stroke_rgba(48u8, 43u8, 67u8, 1.0)
+    for side in 0u64..2u64 {
+        for gi in 0u64..75u64 {
+            z = z * 1664525u32 + 1013904223u32
+            let u = std.f32.pow(z.to_f32() / 4294967296.0, 1.7) * 0.27
+            z = z * 1664525u32 + 1013904223u32
+            let rh = z.to_f32() / 4294967296.0
+            z = z * 1664525u32 + 1013904223u32
+            let lean_r = z.to_f32() / 4294967296.0
+            z = z * 1664525u32 + 1013904223u32
+            let lw = z.to_f32() / 4294967296.0
+            let bx = (if side == 1u64 { 1.0 - u } else { u }) * f.w
+            let gh = (12.0 + rh * 64.0 * (1.0 - u / 0.3)) * f.scale
+            let lean = (lean_r - 0.5) * 24.0 * f.scale
+            c.line_width((0.7 + lw * 1.4) * f.scale)
+            c.begin_path()
+            c.move_to(bx, f.h)
+            c.quad_to(bx + lean * 0.2, f.h - gh * 0.5, bx + lean, f.h - gh)
+            c.stroke()
+        }
+    }
+}
 
+priv fn paint_birds(f: Flock, mut c: web.Canvas2d) {
     c.line_cap(1u8)
     c.stroke_rgba(30u8, 23u8, 46u8, 0.78)
     c.line_width(1.1 * f.scale)
@@ -148,7 +208,6 @@ priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
         }
     }
     draw_hawk(mut c, f.hawk, 1.05 * f.scale, f.time)
-    cmds.canvas2d("#cv", c.to_vec())
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
@@ -162,7 +221,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                 s.fps_t = 0.0
             }
             s.flock.step(1.0 / 60.0)
-            paint(s, mut cmds)
+            paint(mut s, mut cmds)
         }
         .Resize(r) => {
             if !s.ready || std.f32.abs(r.width - s.flock.w) > 2.0 || std.f32.abs(r.height - s.flock.h) > 2.0 {
@@ -191,11 +250,14 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         }
         v.el("div", web.Attrs { class: "title" }) { mut v =>
             v.el("h1", web.Attrs {}) { mut v => v.text("MURMURATION") }
-            v.el("div", web.Attrs { class: "sub" }) { mut v => v.text("2,200 starlings at dusk · ${s.fps.to_u32()} FPS · Blood") }
+            v.el("div", web.Attrs { class: "sub" }) { mut v => v.text("2,200 starlings at dusk") }
         }
+        v.el("div", web.Attrs { class: "fps" }) { mut v => v.text("${s.fps.to_u32()} FPS") }
         v.el("div", web.Attrs { class: "controls" }) { mut v =>
+            v.el("span", web.Attrs {}) { mut v => v.text("Click to place") }
             v.button("att", "Attractor", Msg.Mode(false), web.ButtonOptions { class: if s.mode_predator { "" } else { "on" } })
             v.button("pred", "Predator", Msg.Mode(true), web.ButtonOptions { class: if s.mode_predator { "on" } else { "" } })
+            v.el("span", web.Attrs { class: "hint" }) { mut v => v.text("· Shift-click or right-click for a predator") }
         }
     }
 }

@@ -24,6 +24,9 @@ Toolchain: Blood `0.0.29`. Web host: blood-web at `98c9d05c78384852852ad37d87c95
 ## Gaps
 
 - Blood’s native UI stack is not a drop-in for these canvas toys, so each build uses a small HTML host plus blood-web adapters.
-- The Fireworks Blood build launches on pointer down. The JS build’s drag-volley is not yet mirrored.
-- Alchemy’s brush-size keys `[` / `]` are not wired in the Blood UI yet; the default brush is playable.
+- Fireworks glow is drawn as additive circles and short trails. The JS build uses sprite gradients and a persistent trail canvas, so its sparks look softer and brighter.
+- Fireworks audio is still a short synthesized burst, not the JS Web Audio graph with delay, filters, and crackle timing.
+- Alchemy’s ms/frame readout is the animation-frame interval. The JS build reports measured simulation work.
+- Murmuration still stores birds as an array of structs rather than separate typed arrays. After caching the sky and reusing grid buffers, headless FPS is close to the JS build.
 - Murmuration’s `?birds=` and `?seed=` query params are JS-only.
+- Blood canvases render at 1× device pixel ratio.

@@ -9,7 +9,14 @@ pub struct State {
     pub frames: u32
     pub fps_t: f32
     pub count_t: f32
+    pub finale_t: f32
     pub status: str
+    pub dragging: bool
+    pub drag_x: f32
+    pub drag_y: f32
+    pub drag_t: f32
+    pub demo: bool
+    pub demo_i: u32
 }
 
 @derive(Eq)
@@ -17,13 +24,18 @@ pub enum Msg {
     Tick(web.FrameEvent)
     Resize(web.ResizeEvent)
     Down(web.PointerEvent)
+    Move(web.PointerEvent)
+    Up(web.PointerEvent)
     Kind(u8)
     Count
     Mute
 }
 
 pub fn init(move _p: Props) -> State {
-    State { show: Show.new(1280.0, 720.0), fps: 0.0, frames: 0u32, fps_t: 0.0, count_t: 0.0, status: "Make a wish" }
+    State {
+        show: Show.new(1280.0, 720.0), fps: 0.0, frames: 0u32, fps_t: 0.0, count_t: 0.0, finale_t: 0.0,
+        status: "Make a wish", dragging: false, drag_x: 0.0, drag_y: 0.0, drag_t: 0.0, demo: false, demo_i: 0u32,
+    }
 }
 
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
@@ -46,73 +58,236 @@ priv fn boom(s: State, mut cmds: web.Cmds<Msg>, x: f32) {
     cmds.audio(a.to_vec())
 }
 
-priv fn whistle(s: State, mut cmds: web.Cmds<Msg>) {
-    if s.show.muted { return }
-    let a = web.AudioBuffer.new()
-    a.unlock()
-    let tone = web.synth_tone(520.0, 0.35, 0.05, 1.2)
-    a.load_pcm_f32(3u32, 48000u32, 1u16, tone.view_of())
-    a.play(3u32, s.show.voice + 2u32, 0.4, 1.0, 0.0, false, 0.0)
-    cmds.audio(a.to_vec())
+priv fn next_kind(mut s: State, volley: bool) -> u8 {
+    if s.show.kind != 0u8 { return s.show.kind - 1u8 }
+    if volley {
+        let common = [0u8, 1u8, 2u8, 3u8, 4u8]
+        return common[(s.show.rand() * 5.0).to_u64() % 5u64]
+    }
+    let types = [0u8, 1u8, 2u8, 3u8, 4u8, 5u8]
+    let k = types[(s.show.cycle % 6u32).to_u64()]
+    s.show.cycle += 1u32
+    k
+}
+
+priv fn launch_at(mut s: State, x: f32, y: f32, volley: bool) {
+    let k = next_kind(mut s, volley)
+    let size = if volley { s.show.rr(0.55, 0.8) } else { s.show.rr(0.82, 1.18) }
+    let dur = if volley { s.show.rr(0.55, 0.8) } else { s.show.rr(0.78, 1.08) }
+    let col = (s.show.rand() * 7.0).to_u8()
+    s.show.launch(x, y, k, size, dur, col, false, false)
+}
+
+@overflow(wrap)
+priv fn scenery_rand(seed: u32) -> (u32, f32) {
+    let s = seed * 1664525u32 + 1013904223u32
+    (s, s.to_f32() / 4294967296.0)
+}
+
+priv fn paint_scenery(s: State, mut c: web.Canvas2d) {
+    let w = s.show.w
+    let h = s.show.h
+    let stops = [
+        0.0f32, 3.0f32, 5.0f32, 17.0f32, 1.0f32,
+        0.38f32, 8.0f32, 13.0f32, 38.0f32, 1.0f32,
+        0.72f32, 23.0f32, 22.0f32, 55.0f32, 1.0f32,
+        0.90f32, 48.0f32, 35.0f32, 68.0f32, 1.0f32,
+        1.0f32, 73.0f32, 48.0f32, 76.0f32, 1.0f32,
+    ]
+    c.linear_grad_stops(0.0, 0.0, 0.0, h, stops)
+    c.fill_rect(0.0, 0.0, w, h)
+    let glow = [
+        0.0f32, 45.0f32, 58.0f32, 130.0f32, 0.19f32,
+        1.0f32, 45.0f32, 58.0f32, 130.0f32, 0.0f32,
+    ]
+    c.radial_grad_stops(w * 0.22, h * 0.33, 0.0, w * 0.22, h * 0.33, std.f32.max(w, h) * 0.5, glow)
+    c.fill_rect(0.0, 0.0, w, h)
+    let glow2 = [
+        0.0f32, 107.0f32, 49.0f32, 113.0f32, 0.15f32,
+        1.0f32, 107.0f32, 49.0f32, 113.0f32, 0.0f32,
+    ]
+    c.radial_grad_stops(w * 0.77, h * 0.55, 0.0, w * 0.77, h * 0.55, std.f32.max(w, h) * 0.48, glow2)
+    c.fill_rect(0.0, 0.0, w, h)
+
+    let seed = 1231u32
+    let count = std.f32.clamp(w * h / 3600.0, 100.0, 380.0).to_u64()
+    for _i in 0u64..count {
+        let (s1, a) = scenery_rand(seed)
+        let (s2, b) = scenery_rand(s1)
+        let (s3, d) = scenery_rand(s2)
+        let (s4, e) = scenery_rand(s3)
+        seed = s4
+        let size = 0.35 + std.f32.pow(d, 3.0) * 1.25
+        c.fill_rgba(220u8, 226u8, 255u8, 0.18 + e * 0.65)
+        c.begin_path()
+        c.arc(a * w, b * h * 0.83, size, 0.0, std.f32.TAU, false)
+        c.fill()
+    }
+
+    let mr = std.f32.clamp(std.f32.min(w, h) * 0.035, 15.0, 38.0)
+    let mx = w * 0.87
+    let my = h * 0.19
+    c.fill_rgba(245u8, 230u8, 197u8, 0.68)
+    c.begin_path()
+    c.arc(mx, my, mr, 0.0, std.f32.TAU, false)
+    c.fill()
+    c.composite("destination-out")
+    c.fill_rgba(0u8, 0u8, 0u8, 1.0)
+    c.begin_path()
+    c.arc(mx + mr * 0.43, my - mr * 0.28, mr * 0.94, 0.0, std.f32.TAU, false)
+    c.fill()
+    c.composite("source-over")
+
+    let bases = [0.79f32, 0.86f32, 0.925f32]
+    let mins = [0.04f32, 0.04f32, 0.025f32]
+    let maxs = [0.15f32, 0.16f32, 0.12f32]
+    let lits = [0.10f32, 0.25f32, 0.34f32]
+    let cols_r = [33u8, 17u8, 6u8]
+    let cols_g = [30u8, 19u8, 8u8]
+    let cols_b = [60u8, 41u8, 19u8]
+    for li in 0u64..3u64 {
+        let x = -20.0
+        while x < w + 20.0 {
+            let (sa, ra) = scenery_rand(seed)
+            let (sb, rb) = scenery_rand(sa)
+            let (sc, rc) = scenery_rand(sb)
+            seed = sc
+            let bw = (24.0 + ra * 65.0) * std.f32.clamp(w / 1100.0, 0.65, 1.35)
+            let bh = h * (mins[li] + std.f32.pow(rb, 1.5) * (maxs[li] - mins[li]))
+            let top = h * bases[li] - bh * 0.55
+            c.fill_rgba(cols_r[li], cols_g[li], cols_b[li], 1.0)
+            c.fill_rect(x, top, bw + 1.0, h - top)
+            if rc < 0.18 {
+                c.begin_path()
+                c.move_to(x, top)
+                c.line_to(x + bw * 0.5, top - 18.0 - rb * 22.0)
+                c.line_to(x + bw, top)
+                c.close_path()
+                c.fill()
+            } else if rc < 0.36 {
+                c.fill_rect(x + bw * 0.2, top - 12.0, bw * 0.6, 13.0)
+                c.fill_rect(x + bw * 0.37, top - 22.0, bw * 0.26, 12.0)
+            }
+            let ncols = std.f32.max(1.0, ((bw - 10.0) / 9.0).floor())
+            let wy = top + 12.0
+            while wy < h - 8.0 {
+                let ci = 0.0
+                while ci < ncols {
+                    let (sd, rd) = scenery_rand(seed)
+                    seed = sd
+                    if rd < lits[li] {
+                        let (se, re) = scenery_rand(seed)
+                        let (sf, rf) = scenery_rand(se)
+                        seed = sf
+                        if re < 0.78 { c.fill_rgba(255u8, (177.0 + rf * 49.0).to_u8(), 120u8, 0.25 + rd * 0.4) }
+                        else { c.fill_rgba(137u8, 190u8, 255u8, 0.2 + rf * 0.3) }
+                        c.fill_rect(x + 6.0 + ci * 9.0, wy, 3.0, 5.0)
+                    }
+                    ci += 1.0
+                }
+                wy += 12.0
+            }
+            let (sg, rg) = scenery_rand(seed)
+            seed = sg
+            x += bw + (if rg < 0.3 { 3.0 } else { 0.0 })
+        }
+        if li == 1u64 {
+            let cx = w * 0.5
+            let tw = std.f32.clamp(w * 0.046, 30.0, 72.0)
+            let top = h * 0.705
+            c.fill_rgba(17u8, 19u8, 41u8, 1.0)
+            c.fill_rect(cx - tw / 2.0, top, tw, h - top)
+            c.fill_rect(cx - tw * 0.62, top - 5.0, tw * 1.24, 9.0)
+            c.begin_path()
+            c.move_to(cx - tw * 0.57, top - 5.0)
+            c.line_to(cx, top - tw * 1.05)
+            c.line_to(cx + tw * 0.57, top - 5.0)
+            c.close_path()
+            c.fill()
+            c.fill_rect(cx - 1.0, top - tw * 1.05 - 18.0, 2.0, 20.0)
+            let cr = tw * 0.29
+            let cy = top + tw * 0.47
+            c.fill_rgba(232u8, 198u8, 141u8, 1.0)
+            c.begin_path()
+            c.arc(cx, cy, cr, 0.0, std.f32.TAU, false)
+            c.fill()
+            c.stroke_rgba(36u8, 32u8, 57u8, 1.0)
+            c.line_width(std.f32.max(1.5, tw * 0.035))
+            c.begin_path()
+            c.move_to(cx - cr * 0.28, cy - cr * 0.55)
+            c.line_to(cx, cy)
+            c.line_to(cx + cr * 0.08, cy - cr * 0.75)
+            c.stroke()
+            c.fill_rgba(181u8, 141u8, 97u8, 1.0)
+            c.fill_rect(cx - tw * 0.23, cy + tw * 0.55, tw * 0.14, tw * 0.55)
+            c.fill_rect(cx - tw * 0.23 + tw * 0.32, cy + tw * 0.55, tw * 0.14, tw * 0.55)
+        }
+    }
 }
 
 priv fn paint(s: State, mut cmds: web.Cmds<Msg>) {
     let sh = s.show
     let c = web.Canvas2d.new()
     c.size(sh.w, sh.h, 1.0)
-    let stops = [
-        0.0f32, 3.0f32, 5.0f32, 17.0f32, 1.0f32,
-        0.55f32, 12.0f32, 16.0f32, 40.0f32, 1.0f32,
-        1.0f32, 73.0f32, 48.0f32, 76.0f32, 1.0f32,
-    ]
-    c.linear_grad_stops(0.0, 0.0, 0.0, sh.h, stops)
-    c.fill_rect(0.0, 0.0, sh.w, sh.h)
-    c.fill_rgba(245u8, 230u8, 197u8, 0.7)
-    c.begin_path()
-    c.arc(sh.w * 0.87, sh.h * 0.19, 22.0, 0.0, std.f32.TAU, false)
-    c.fill()
+    paint_scenery(s, mut c)
     c.composite("lighter")
     for i in 0u64..MAX {
         let p = sh.sparks[i]
-        if !p.live { continue }
+        if !p.live || p.age < 0.0 { continue }
         let life = p.age / p.life
         let a = if life < 0.6 { 1.0 } else { std.f32.max(0.0, 1.0 - (life - 0.6) / 0.4) }
-        c.stroke_rgba(p.r, p.g, p.b, a)
-        c.line_width(std.f32.max(0.8, p.size))
+        let col = if life > 0.55 { p.color2 } else { p.color }
+        let (r, g, b) = color_rgb(col)
+        if p.kind != 3u8 {
+            c.stroke_rgba(r, g, b, a * 0.7)
+            c.line_width(std.f32.max(0.7, p.size * 0.8))
+            c.begin_path()
+            c.move_to(p.px, p.py)
+            c.line_to(p.x, p.y)
+            c.stroke()
+        }
+        let glow = p.size * (if p.kind == 3u8 { 5.2 } else { 4.2 })
+        c.fill_rgba(r, g, b, a * 0.22)
         c.begin_path()
-        c.move_to(p.px, p.py)
-        c.line_to(p.x, p.y)
-        c.stroke()
-        c.fill_rgba(p.r, p.g, p.b, a)
+        c.arc(p.x, p.y, glow, 0.0, std.f32.TAU, false)
+        c.fill()
+        c.fill_rgba(255u8, 255u8, 255u8, a * 0.85)
         c.begin_path()
-        c.arc(p.x, p.y, p.size * 1.6, 0.0, std.f32.TAU, false)
+        c.arc(p.x, p.y, std.f32.max(0.7, p.size * 0.55), 0.0, std.f32.TAU, false)
         c.fill()
     }
     for i in 0u64..sh.shells.len() {
         let shell = sh.shells[i]
         if !shell.live { continue }
-        c.stroke_rgba(255u8, 225u8, 163u8, 0.9)
+        c.stroke_rgba(255u8, 225u8, 163u8, 0.95)
         c.line_width(2.0)
         c.begin_path()
-        c.move_to(shell.x, shell.y + 10.0)
+        c.move_to(shell.px, shell.py)
         c.line_to(shell.x, shell.y)
         c.stroke()
+        c.fill_rgba(255u8, 220u8, 140u8, 0.9)
+        c.begin_path()
+        c.arc(shell.x, shell.y, 3.2, 0.0, std.f32.TAU, false)
+        c.fill()
     }
     c.composite("source-over")
-    c.fill_rgba(8u8, 10u8, 22u8, 1.0)
-    c.begin_path()
-    c.move_to(0.0, sh.h)
-    let x = 0.0
-    while x < sh.w {
-        let bh = 40.0 + ((x * 0.07).to_i32() % 50).to_f32()
-        c.line_to(x, sh.h - bh)
-        c.line_to(x + 28.0, sh.h - bh)
-        x += 36.0
-    }
-    c.line_to(sh.w, sh.h)
-    c.close_path()
-    c.fill()
     cmds.canvas2d("#cv", c.to_vec())
+}
+
+priv fn run_demo(mut s: State) {
+    let t = s.show.time
+    if s.demo_i == 0u32 && t >= 0.10 {
+        s.show.launch(s.show.w * 0.20, s.show.h * 0.32, 3u8, 1.12, 0.95, 1u8, false, false)
+        s.show.launch(s.show.w * 0.43, s.show.h * 0.48, 0u8, 0.95, 0.95, 2u8, false, false)
+        s.show.launch(s.show.w * 0.64, s.show.h * 0.29, 4u8, 1.05, 0.95, 6u8, false, false)
+        s.show.launch(s.show.w * 0.83, s.show.h * 0.48, 2u8, 0.95, 0.95, 3u8, false, false)
+        s.demo_i = 1u32
+        s.status = "New Year's Eve show"
+    } else if s.demo_i == 1u32 && t >= 1.65 {
+        s.show.launch(s.show.w * 0.30, s.show.h * 0.27, 1u8, 1.1, 0.8, 0u8, false, false)
+        s.show.launch(s.show.w * 0.70, s.show.h * 0.40, 0u8, 1.05, 0.8, 4u8, false, false)
+        s.demo_i = 2u32
+    }
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
@@ -125,32 +300,43 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                 s.frames = 0u32
                 s.fps_t = 0.0
             }
+            if s.demo { run_demo(mut s) }
             if s.show.countdown >= 0 {
                 s.count_t += 1.0 / 60.0
                 let n = 10 - s.count_t.to_i32()
                 if n != s.show.countdown && n >= 0 {
                     s.show.countdown = n
+                    s.status = "Countdown to midnight"
                     if n > 0 && n % 2 == 0 {
-                        s.show.launch(s.show.w * 0.3, s.show.h * 0.35, 0u8)
+                        let side = if ((n / 2) % 2) == 0 { 0.16 } else { 0.84 }
+                        s.show.launch(s.show.w * side, s.show.h * 0.38, 0u8, 0.62, 0.7, 2u8, false, false)
                     }
                 }
-                if s.count_t >= 10.0 && !s.show.finale {
+                if s.count_t >= 10.0 {
                     s.show.finale = true
                     s.show.countdown = 0
+                    s.finale_t += 1.0 / 60.0
                     s.status = "Grand finale"
-                    s.show.launch(s.show.w * 0.5, s.show.h * 0.42, 5u8)
-                    boom(s, mut cmds, s.show.w * 0.5)
+                    if s.finale_t > 0.4 && s.finale_t < 2.4 && ((s.finale_t * 60.0).to_i32() % 12) == 0 {
+                        s.show.launch(s.show.w * s.show.rr(0.12, 0.88), s.show.h * s.show.rr(0.20, 0.49), (s.show.rand() * 5.0).to_u8(), s.show.rr(0.65, 0.95), s.show.rr(0.45, 0.65), (s.show.rand() * 7.0).to_u8(), true, false)
+                    }
+                    if s.finale_t >= 3.05 && s.finale_t < 3.08 {
+                        s.show.launch(s.show.w * 0.5, s.show.h * 0.43, 5u8, 1.5, 0.85, 1u8, true, true)
+                    }
+                    if s.finale_t >= 8.1 {
+                        s.show.countdown = -1
+                        s.show.finale = false
+                        s.finale_t = 0.0
+                        s.status = "Make a wish"
+                    }
                 }
-                if s.count_t >= 16.0 {
-                    s.show.countdown = -1
-                    s.show.finale = false
-                    s.status = "Make a wish"
-                }
-            } else if s.show.idle > 5.0 {
+            } else if !s.demo && s.show.idle > 5.0 {
                 s.status = "Auto-show"
-                if s.show.rand() < 0.03 {
-                    let k = (s.show.rand() * 6.0).to_u8()
-                    s.show.launch(s.show.w * (0.15 + s.show.rand() * 0.7), s.show.h * (0.22 + s.show.rand() * 0.3), k)
+                if s.show.rand() < 0.02 {
+                    let types = [0u8, 3u8, 2u8, 1u8, 4u8, 0u8, 5u8]
+                    let k = types[(s.show.cycle % 7u32).to_u64()]
+                    s.show.cycle += 1u32
+                    s.show.launch(s.show.w * s.show.rr(0.15, 0.85), s.show.h * s.show.rr(0.22, 0.52), k, 1.0, 0.9, (s.show.rand() * 7.0).to_u8(), false, false)
                 }
             }
             let before = 0u64
@@ -168,18 +354,47 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         }
         .Down(ev) => {
             s.show.idle = 0.0
+            s.demo = false
             s.status = "Make a wish"
-            let k = if s.show.kind == 0u8 { (s.show.rand() * 6.0).to_u8() } else { s.show.kind - 1u8 }
-            s.show.launch(ev.local_x, ev.local_y, k)
-            whistle(s, mut cmds)
+            s.dragging = true
+            s.drag_x = ev.local_x
+            s.drag_y = ev.local_y
+            s.drag_t = s.show.time
+            launch_at(mut s, ev.local_x, ev.local_y, false)
+            cmds.set_pointer_capture(web.Target.Select("#cv"), ev.pointer_id)
+            cmds.prevent_default()
         }
+        .Move(ev) => {
+            if s.dragging {
+                let dx = ev.local_x - s.drag_x
+                let dy = ev.local_y - s.drag_y
+                let dist = std.f32.hypot(dx, dy)
+                let spacing = std.f32.clamp(std.f32.min(s.show.w, s.show.h) * 0.065, 28.0, 65.0)
+                if dist >= spacing && s.show.time - s.drag_t >= 0.055 {
+                    let steps = std.f32.min(4.0, (dist / spacing).floor()).to_i32()
+                    let i = 1
+                    while i <= steps {
+                        let u = i.to_f32() / steps.to_f32()
+                        launch_at(mut s, s.drag_x + dx * u, s.drag_y + dy * u, true)
+                        i += 1
+                    }
+                    s.drag_x = ev.local_x
+                    s.drag_y = ev.local_y
+                    s.drag_t = s.show.time
+                    s.show.idle = 0.0
+                }
+            }
+        }
+        .Up(_ev) => { s.dragging = false }
         .Kind(k) => { s.show.kind = k; s.show.idle = 0.0 }
         .Count => {
             s.show.countdown = 10
             s.count_t = 0.0
+            s.finale_t = 0.0
             s.show.finale = false
             s.status = "Countdown to midnight"
             s.show.idle = 0.0
+            s.demo = false
         }
         .Mute => {
             s.show.muted = !s.show.muted
@@ -194,6 +409,8 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     v.el("div", web.Attrs { class: "stage" }) { mut v =>
         v.el("canvas", web.Attrs { id: "cv", class: "scene", label: "Midnight Fireworks" }) { mut v =>
             v.on(web.POINTER_DOWN, web.Listen { prevent: true }, { ev => .Some(Msg.Down(ev)) })
+            v.on(web.POINTER_MOVE, web.Listen { prevent: true }, { ev => .Some(Msg.Move(ev)) })
+            v.on(web.POINTER_UP, web.Listen {}, { ev => .Some(Msg.Up(ev)) })
         }
         v.el("header", web.Attrs {}) { mut v =>
             v.el("div", web.Attrs {}) { mut v =>
@@ -201,23 +418,25 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.el("h1", web.Attrs {}) { mut v => v.text("Midnight Fireworks") }
             }
             v.el("nav", web.Attrs {}) { mut v =>
-                v.button("mix", "Mixed", Msg.Kind(0u8), web.ButtonOptions {})
+                v.button("mix", "Mixed fireworks", Msg.Kind(0u8), web.ButtonOptions {})
                 v.button("peony", "Peony", Msg.Kind(1u8), web.ButtonOptions {})
+                v.button("chrys", "Chrysanthemum", Msg.Kind(2u8), web.ButtonOptions {})
                 v.button("ring", "Ring", Msg.Kind(3u8), web.ButtonOptions {})
-                v.button("willow", "Willow", Msg.Kind(4u8), web.ButtonOptions {})
+                v.button("willow", "Golden willow", Msg.Kind(4u8), web.ButtonOptions {})
                 v.button("heart", "Heart", Msg.Kind(5u8), web.ButtonOptions {})
                 v.button("y", "2027", Msg.Kind(6u8), web.ButtonOptions {})
-                v.button("cd", "Countdown", Msg.Count, web.ButtonOptions { class: "primary" })
+                v.button("cd", if s.show.countdown >= 0 { if s.show.finale { "Grand finale…" } else { "Counting down…" } } else { "Countdown" }, Msg.Count, web.ButtonOptions { class: "primary" })
                 v.button("mute", if s.show.muted { "Sound off" } else { "Sound on" }, Msg.Mute, web.ButtonOptions {})
             }
         }
-        if s.show.countdown >= 0 {
+        if s.show.countdown >= 0 && !s.show.finale {
             v.el("div", web.Attrs { class: "count" }) { mut v =>
-                v.text(if s.show.countdown == 0 { "Happy New Year" } else { "${s.show.countdown}" })
+                v.el("div", web.Attrs { class: "cl" }) { mut v => v.text("Welcome to 2027 in") }
+                v.text("${s.show.countdown}")
             }
         }
         v.el("footer", web.Attrs {}) { mut v =>
-            v.text("Tap to launch · ${s.status} · ${s.fps.to_u32()} FPS · Blood")
+            v.text("Tap to launch · Drag for a volley · ${s.status}")
         }
     }
 }

@@ -507,6 +507,41 @@ pub fn World.render_rgba(w: World, mut out: Vec<u8>) {
     }
 }
 
+pub fn World.rect(mut w: World, x: i32, y: i32, rw: i32, rh: i32, type_: u8, only_empty: bool) {
+    let yy = y
+    while yy < y + rh {
+        let xx = x
+        while xx < x + rw {
+            if xx >= 0 && yy >= 0 && xx < W.to_i32() && yy < H.to_i32() {
+                let i = yy.to_u64() * W + xx.to_u64()
+                if !only_empty || w.cells[i] == EMPTY { w.set_cell(i, type_) }
+            }
+            xx += 1
+        }
+        yy += 1
+    }
+}
+
+pub fn World.line(mut w: World, x0: i32, y0: i32, x1: i32, y1: i32, type_: u8, radius: f32) {
+    let n = std.f32.max(1.0, std.f32.hypot((x1 - x0).to_f32(), (y1 - y0).to_f32())).ceil().to_i32()
+    let k = 0
+    while k <= n {
+        let f = k.to_f32() / n.to_f32()
+        let x = (x0.to_f32() + (x1 - x0).to_f32() * f).to_i32()
+        let y = (y0.to_f32() + (y1 - y0).to_f32() * f).to_i32()
+        w.paint(x, y, type_, radius, false)
+        k += 1
+    }
+}
+
+pub fn World.basin(mut w: World, left: i32, right: i32, top: i32, bottom: i32) {
+    w.rect(left, top, 5, bottom - top + 5, STONE, false)
+    w.rect(right - 4, top, 5, bottom - top + 5, STONE, false)
+    w.rect(left, bottom, right - left + 1, 5, STONE, false)
+    w.rect(left - 2, top - 2, 9, 3, STONE, false)
+    w.rect(right - 6, top - 2, 9, 3, STONE, false)
+}
+
 pub fn World.count_particles(w: World) -> u64 {
     let n = 0u64
     for i in 0u64..N { if w.cells[i] != EMPTY { n += 1u64 } }

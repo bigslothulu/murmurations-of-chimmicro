@@ -1,6 +1,6 @@
 namespace fireworks
 
-pub const MAX: u64 = 4500u64
+pub const MAX: u64 = 6000u64
 
 @derive(Copy)
 pub struct Spark {
@@ -17,13 +17,15 @@ pub struct Spark {
     pub gravity: f32
     pub size: f32
     pub kind: u8
-    pub r: u8
-    pub g: u8
-    pub b: u8
+    pub color: u8
+    pub color2: u8
     pub tx: f32
     pub ty: f32
     pub ox: f32
     pub oy: f32
+    pub emit: f32
+    pub phase: f32
+    pub streak: f32
 }
 
 @derive(Copy)
@@ -35,10 +37,17 @@ pub struct Shell {
     pub ty: f32
     pub x: f32
     pub y: f32
+    pub px: f32
+    pub py: f32
     pub age: f32
     pub duration: f32
     pub kind: u8
     pub size: f32
+    pub color: u8
+    pub bend: f32
+    pub emit: f32
+    pub finale: bool
+    pub last: bool
 }
 
 pub struct Show {
@@ -55,6 +64,7 @@ pub struct Show {
     pub finale: bool
     pub idle: f32
     pub voice: u32
+    pub cycle: u32
 }
 
 @overflow(wrap)
@@ -70,6 +80,8 @@ pub fn Show.rand(mut s: Show) -> f32 {
     s.seed = n
     u
 }
+
+pub fn Show.rr(mut s: Show, a: f32, b: f32) -> f32 { a + (b - a) * s.rand() }
 
 pub fn integrate(vx: f32, vy: f32, drag: f32, gravity: f32, dt: f32) -> (f32, f32) {
     let d = std.f32.exp(0.0 - drag * dt)
@@ -90,115 +102,181 @@ pub fn heart_point(a: f32) -> (f32, f32) {
     (hx, hy)
 }
 
-priv fn blank() -> Spark {
-    Spark {
-        live: false, x: 0.0, y: 0.0, px: 0.0, py: 0.0, vx: 0.0, vy: 0.0,
-        age: 0.0, life: 1.0, drag: 2.2, gravity: 30.0, size: 1.5, kind: 0u8,
-        r: 255u8, g: 200u8, b: 80u8, tx: 0.0, ty: 0.0, ox: 0.0, oy: 0.0,
-    }
-}
-
-pub fn Show.new(w: f32, h: f32) -> Show {
-    let sparks = Vec.filled<Spark>(MAX, blank())
-    let shells = Vec.filled<Shell>(80u64, Shell { live: false, sx: 0.0, sy: 0.0, tx: 0.0, ty: 0.0, x: 0.0, y: 0.0, age: 0.0, duration: 1.0, kind: 0u8, size: 1.0 })
-    Show {
-        sparks, shells, time: 0.0, w, h,
-        scale: std.f32.clamp(std.f32.min(w / 1280.0, h / 720.0), 0.45, 1.6),
-        seed: 2027u32, muted: false, kind: 0u8, countdown: -1, finale: false, idle: 0.0, voice: 1u32,
-    }
-}
-
-priv fn Show.spawn(mut s: Show, x: f32, y: f32, vx: f32, vy: f32, life: f32, r: u8, g: u8, b: u8, size: f32, kind: u8) {
-    for i in 0u64..MAX {
-        if !s.sparks[i].live {
-            s.sparks[i] = Spark {
-                live: true, x, y, px: x, py: y, vx, vy, age: 0.0, life,
-                drag: 2.5, gravity: 34.0 * s.scale, size, kind, r, g, b,
-                tx: 0.0, ty: 0.0, ox: x, oy: y,
-            }
-            return
-        }
-    }
-}
-
-priv fn palette(k: u8) -> (u8, u8, u8) {
-    match k % 6u8 {
+pub fn color_rgb(i: u8) -> (u8, u8, u8) {
+    match i % 9u8 {
         0u8 => (255u8, 83u8, 151u8),
         1u8 => (255u8, 184u8, 45u8),
         2u8 => (65u8, 222u8, 255u8),
         3u8 => (166u8, 117u8, 255u8),
-        4u8 => (91u8, 255u8, 172u8),
-        _ => (255u8, 241u8, 211u8),
+        4u8 => (255u8, 119u8, 65u8),
+        5u8 => (91u8, 255u8, 172u8),
+        6u8 => (255u8, 68u8, 102u8),
+        7u8 => (255u8, 241u8, 211u8),
+        _ => (255u8, 151u8, 35u8),
     }
 }
 
-pub fn Show.burst(mut s: Show, x: f32, y: f32, kind: u8, size: f32) {
+priv fn blank() -> Spark {
+    Spark {
+        live: false, x: 0.0, y: 0.0, px: 0.0, py: 0.0, vx: 0.0, vy: 0.0,
+        age: 0.0, life: 1.0, drag: 2.2, gravity: 30.0, size: 1.5, kind: 0u8,
+        color: 1u8, color2: 1u8, tx: 0.0, ty: 0.0, ox: 0.0, oy: 0.0,
+        emit: 0.0, phase: 0.0, streak: 0.025,
+    }
+}
+
+priv fn blank_shell() -> Shell {
+    Shell {
+        live: false, sx: 0.0, sy: 0.0, tx: 0.0, ty: 0.0, x: 0.0, y: 0.0, px: 0.0, py: 0.0,
+        age: 0.0, duration: 1.0, kind: 0u8, size: 1.0, color: 0u8, bend: 0.0, emit: 0.0,
+        finale: false, last: false,
+    }
+}
+
+pub fn Show.new(w: f32, h: f32) -> Show {
+    Show {
+        sparks: Vec.filled<Spark>(MAX, blank()),
+        shells: Vec.filled<Shell>(120u64, blank_shell()),
+        time: 0.0, w, h,
+        scale: std.f32.clamp(std.f32.min(w / 1280.0, h / 720.0), 0.45, 1.6),
+        seed: 2027u32, muted: false, kind: 0u8, countdown: -1, finale: false, idle: 0.0, voice: 1u32, cycle: 0u32,
+    }
+}
+
+pub fn Show.spawn(mut s: Show, x: f32, y: f32, vx: f32, vy: f32, life: f32, color: u8, size: f32, kind: u8) -> i32 {
+    for i in 0u64..MAX {
+        if !s.sparks[i].live {
+            s.sparks[i] = Spark {
+                live: true, x, y, px: x, py: y, vx, vy, age: 0.0, life,
+                drag: 2.2, gravity: 30.0 * s.scale, size, kind, color, color2: color,
+                tx: 0.0, ty: 0.0, ox: x, oy: y, emit: 0.0, phase: s.rand() * std.f32.TAU, streak: 0.025,
+            }
+            return i.to_i32()
+        }
+    }
+    -1
+}
+
+priv fn Show.shaped(mut s: Show, x: f32, y: f32, tx: f32, ty: f32, color: u8, life: f32, size: f32) {
+    let i = s.spawn(x, y, 0.0, 0.0, life, color, size, 3u8)
+    if i >= 0 {
+        s.sparks[i.to_u64()].tx = tx
+        s.sparks[i.to_u64()].ty = ty
+        s.sparks[i.to_u64()].streak = 0.012
+    }
+}
+
+pub fn Show.burst(mut s: Show, x: f32, y: f32, kind: u8, size: f32, color: u8, finale: bool, last: bool) {
     let R = std.f32.min(112.0 * s.scale, std.f32.min(s.w, s.h) * 0.19) * size
-    let (r, g, b) = palette(kind + 1u8)
-    if kind == 4u8 {
-        for i in 0u64..160u64 {
+    let k = 2.5
+    let life_scale = if finale { 0.72 } else { 1.0 }
+    let secondary = if color == 2u8 { 3u8 } else if color == 0u8 { 1u8 } else if color == 3u8 { 0u8 } else { 7u8 }
+    if last {
+        for i in 0u64..MAX {
+            if s.sparks[i].live { s.sparks[i].life = std.f32.min(s.sparks[i].life, s.sparks[i].age + 0.55) }
+        }
+    }
+    if kind == 0u8 || kind == 1u8 {
+        let chrys = kind == 1u8
+        let n = ((if chrys { 115.0 } else { 135.0 }) * std.f32.min(1.2, size)).to_u64()
+        let phi0 = s.rand() * std.f32.TAU
+        for i in 0u64..n {
+            let z = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+            let rad = std.f32.sqrt(std.f32.max(0.0, 1.0 - z * z))
+            let a = i.to_f32() * 2.399963 + phi0
+            let speed = R * k * s.rr(0.9, 1.04)
+            let life = s.rr(if chrys { 1.65 } else { 1.45 }, if chrys { 2.15 } else { 1.95 }) * life_scale
+            let pk = if chrys && (i % 3u64) == 0u64 { 1u8 } else { 0u8 }
+            let idx = s.spawn(x, y, std.f32.cos(a) * rad * speed, std.f32.sin(a) * rad * speed, life, color, s.rr(1.25, 1.85), pk)
+            if idx >= 0 {
+                let u = idx.to_u64()
+                s.sparks[u].color2 = if chrys { 1u8 } else { secondary }
+                s.sparks[u].drag = k
+                s.sparks[u].gravity = 38.0 * s.scale
+                s.sparks[u].streak = if chrys { 0.065 } else { 0.018 }
+            }
+        }
+        for _i in 0u64..32u64 {
+            let a = s.rand() * std.f32.TAU
+            let v = std.f32.sqrt(s.rand()) * R * k * 0.48
+            let idx = s.spawn(x, y, std.f32.cos(a) * v, std.f32.sin(a) * v, s.rr(0.8, 1.3) * life_scale, secondary, 1.1, 0u8)
+            if idx >= 0 {
+                s.sparks[idx.to_u64()].drag = k
+                s.sparks[idx.to_u64()].gravity = 25.0 * s.scale
+            }
+        }
+    } else if kind == 2u8 {
+        let tilt = s.rr(-0.65, 0.65)
+        let squash = s.rr(0.38, 0.62)
+        for ring in 0u64..2u64 {
+            let count = if ring == 0u64 { 100u64 } else { 44u64 }
+            for i in 0u64..count {
+                let a = i.to_f32() / count.to_f32() * std.f32.TAU
+                let dx0 = std.f32.cos(a) * (if ring == 0u64 { 1.0 } else { 0.48 })
+                let dy0 = std.f32.sin(a) * (if ring == 0u64 { squash } else { 0.48 })
+                let dx = if ring == 0u64 { dx0 * std.f32.cos(tilt) - dy0 * std.f32.sin(tilt) } else { dx0 }
+                let dy = if ring == 0u64 { dx0 * std.f32.sin(tilt) + dy0 * std.f32.cos(tilt) } else { dy0 }
+                let col = if ring == 0u64 { color } else { secondary }
+                let idx = s.spawn(x, y, dx * R * k * 1.12, dy * R * k * 1.12, s.rr(1.8, 2.15) * life_scale, col, if ring == 0u64 { 1.65 } else { 1.2 }, 0u8)
+                if idx >= 0 {
+                    s.sparks[idx.to_u64()].drag = k
+                    s.sparks[idx.to_u64()].gravity = 18.0 * s.scale
+                }
+            }
+        }
+    } else if kind == 3u8 {
+        for i in 0u64..88u64 {
+            let a = s.rand() * std.f32.TAU
+            let v = std.f32.sqrt(s.rr(0.15, 1.0)) * R * k * 1.12
+            let col = if (i % 4u64) == 0u64 { 8u8 } else { 1u8 }
+            let idx = s.spawn(x, y, std.f32.cos(a) * v, std.f32.sin(a) * v - 35.0 * s.scale, s.rr(2.8, 3.6) * (if finale { 0.62 } else { 1.0 }), col, s.rr(1.25, 1.75), 2u8)
+            if idx >= 0 {
+                s.sparks[idx.to_u64()].drag = 1.65
+                s.sparks[idx.to_u64()].gravity = 53.0 * s.scale
+                s.sparks[idx.to_u64()].streak = 0.085
+                s.sparks[idx.to_u64()].emit = s.rand() * 0.07
+            }
+        }
+    } else if kind == 4u8 {
+        for i in 0u64..190u64 {
             let a = (i % 150u64).to_f32() / 150.0 * std.f32.TAU
             let (hx, hy) = heart_point(a)
-            let sc = R / 16.0
-            s.spawn(x, y, 0.0, 0.0, 2.3, 255u8, 68u8, 102u8, 1.6, 3u8)
-            let idx = 0u64
-            for j in 0u64..MAX {
-                if s.sparks[j].live && s.sparks[j].kind == 3u8 && s.sparks[j].tx == 0.0 && s.sparks[j].age == 0.0 {
-                    s.sparks[j].tx = hx * sc
-                    s.sparks[j].ty = (hy + 2.0) * sc
-                    break
-                }
-            }
-            let _ = idx
-        }
-    } else if kind == 5u8 {
-        // 5x7 bitmaps for 2, 0, 2, 7
-        let bits = [
-            0b01110u8, 0b10001u8, 0b00001u8, 0b00110u8, 0b01000u8, 0b10000u8, 0b11111u8,
-            0b01110u8, 0b10001u8, 0b10001u8, 0b10001u8, 0b10001u8, 0b10001u8, 0b01110u8,
-            0b01110u8, 0b10001u8, 0b00001u8, 0b00110u8, 0b01000u8, 0b10000u8, 0b11111u8,
-            0b11111u8, 0b00001u8, 0b00010u8, 0b00100u8, 0b01000u8, 0b01000u8, 0b01000u8,
-        ]
-        let cell = R / 11.0
-        let origin = 0.0 - cell * 12.0
-        for g in 0u64..4u64 {
-            for row in 0u64..7u64 {
-                let rowbits = bits[g * 7u64 + row]
-                for col in 0u64..5u64 {
-                    if (rowbits & (1u8 << (4u8 - col.to_u8()))) != 0u8 {
-                        let tx = origin + (g * 6u64 + col).to_f32() * cell
-                        let ty = (row.to_f32() - 3.0) * cell
-                        s.spawn(x, y, 0.0, 0.0, 3.2, 255u8, 184u8, 45u8, 1.5, 3u8)
-                        for j in 0u64..MAX {
-                            if s.sparks[j].live && s.sparks[j].tx == 0.0 && s.sparks[j].ty == 0.0 && s.sparks[j].kind == 3u8 {
-                                s.sparks[j].tx = tx
-                                s.sparks[j].ty = ty
-                                break
-                            }
-                        }
-                    }
-                }
-            }
+            let f = if i >= 150u64 { std.f32.sqrt(s.rr(0.05, 0.75)) } else { 1.0 }
+            let sc = R / 16.0 * 1.08
+            let col = if i >= 150u64 { 0u8 } else if (i % 5u64) == 0u64 { 7u8 } else { 6u8 }
+            s.shaped(x, y, hx * sc * f + s.rr(-1.5, 1.5) * s.scale, (hy + 2.0) * sc * f + s.rr(-1.5, 1.5) * s.scale, col, s.rr(2.15, 2.65) * (if finale { 0.78 } else { 1.0 }), if i >= 150u64 { 1.05 } else { 1.65 })
         }
     } else {
-        let n = if kind == 2u8 { 100u64 } else { 120u64 }
-        for i in 0u64..n {
-            let a = i.to_f32() / n.to_f32() * std.f32.TAU
-            let spd = R * 2.4 * (0.75 + s.rand() * 0.3)
-            let vx = std.f32.cos(a) * spd
-            let vy = std.f32.sin(a) * spd * (if kind == 2u8 { 0.55 } else { 1.0 })
-            s.spawn(x, y, vx, vy, 1.6 + s.rand() * 0.5, r, g, b, 1.5, if kind == 3u8 { 2u8 } else { 0u8 })
+        let width0 = std.f32.min(s.w * 0.62, 720.0 * std.f32.max(s.scale, 0.7))
+        let width = if last { std.f32.min(s.w * 0.78, 900.0 * std.f32.max(s.scale, 0.72)) } else { std.f32.max(width0, std.f32.min(s.w * 0.85, 300.0)) }
+        let half_h = width * 0.14
+        let cx = std.f32.clamp(x, std.f32.min(s.w / 2.0, width / 2.0 + 12.0), std.f32.max(s.w / 2.0, s.w - width / 2.0 - 12.0))
+        let cy = std.f32.clamp(y, std.f32.min(s.h / 2.0, half_h + 20.0), std.f32.max(s.h / 2.0, s.h - half_h - 20.0))
+        for i in 0u64..TEXT_N {
+            let col = if last { if (i % 7u64) == 0u64 { 7u8 } else if (i % 3u64) == 0u64 { 8u8 } else { 1u8 } } else if (i % 5u64) == 0u64 { 7u8 } else { color }
+            s.shaped(x, y, cx - x + text_u(i) * width, cy - y + text_v(i) * width, col, (if last { 4.1 } else { 3.1 }) + s.rr(-0.12, 0.12), std.f32.clamp(1.65 * std.f32.max(s.scale, 0.65), 1.05, 2.5))
+        }
+        for i in 0u64..55u64 {
+            let a = i.to_f32() / 55.0 * std.f32.TAU
+            let v = R * k * s.rr(1.1, 1.8)
+            let idx = s.spawn(x, y, std.f32.cos(a) * v, std.f32.sin(a) * v * 0.65, s.rr(0.7, 1.25), 1u8, 1.1, 4u8)
+            if idx >= 0 {
+                s.sparks[idx.to_u64()].drag = 2.8
+                s.sparks[idx.to_u64()].gravity = 20.0 * s.scale
+            }
         }
     }
 }
 
-pub fn Show.launch(mut s: Show, x: f32, y: f32, kind: u8) {
+pub fn Show.launch(mut s: Show, x: f32, y: f32, kind: u8, size: f32, duration: f32, color: u8, finale: bool, last: bool) {
+    let tx = std.f32.clamp(x, 0.0, s.w)
+    let ty = std.f32.clamp(y, 0.0, s.h)
     for i in 0u64..s.shells.len() {
         if !s.shells[i].live {
+            let sx = std.f32.clamp(tx + s.rr(-0.09, 0.09) * s.w, s.w * 0.04, s.w * 0.96)
             s.shells[i] = Shell {
-                live: true,
-                sx: x, sy: s.h + 4.0, tx: x, ty: y, x, y: s.h + 4.0,
-                age: 0.0, duration: 0.85, kind, size: 1.0,
+                live: true, sx, sy: s.h + 4.0, tx, ty, x: sx, y: s.h + 4.0, px: sx, py: s.h + 4.0,
+                age: 0.0, duration, kind, size, color, bend: s.rr(-35.0, 35.0) * s.scale, emit: 0.0, finale, last,
             }
             return
         }
@@ -208,19 +286,26 @@ pub fn Show.launch(mut s: Show, x: f32, y: f32, kind: u8) {
 pub fn Show.step(mut s: Show, dt: f32) {
     s.time += dt
     s.idle += dt
-    if s.countdown >= 0 {
-        let n = 10 - (s.time_in_count(dt)).to_i32()
-        let _ = n
-    }
     for i in 0u64..s.shells.len() {
         if !s.shells[i].live { continue }
+        s.shells[i].px = s.shells[i].x
+        s.shells[i].py = s.shells[i].y
         s.shells[i].age += dt
         let u = std.f32.min(1.0, s.shells[i].age / s.shells[i].duration)
         let e = 1.0 - (1.0 - u) * (1.0 - u)
-        s.shells[i].x = s.shells[i].sx + (s.shells[i].tx - s.shells[i].sx) * e
+        s.shells[i].x = s.shells[i].sx + (s.shells[i].tx - s.shells[i].sx) * e + std.f32.sin(u * std.f32.PI) * s.shells[i].bend
         s.shells[i].y = s.shells[i].sy + (s.shells[i].ty - s.shells[i].sy) * e
+        s.shells[i].emit += dt
+        if s.shells[i].emit > 0.025 {
+            s.shells[i].emit = 0.0
+            let idx = s.spawn(s.shells[i].x, s.shells[i].y, s.rr(-18.0, 18.0) * s.scale, s.rr(15.0, 65.0) * s.scale, s.rr(0.25, 0.55), 1u8, 0.8, 4u8)
+            if idx >= 0 {
+                s.sparks[idx.to_u64()].drag = 1.5
+                s.sparks[idx.to_u64()].gravity = 35.0 * s.scale
+            }
+        }
         if u >= 1.0 {
-            s.burst(s.shells[i].tx, s.shells[i].ty, s.shells[i].kind, s.shells[i].size)
+            s.burst(s.shells[i].tx, s.shells[i].ty, s.shells[i].kind, s.shells[i].size, s.shells[i].color, s.shells[i].finale, s.shells[i].last)
             s.shells[i].live = false
         }
     }
@@ -228,7 +313,22 @@ pub fn Show.step(mut s: Show, dt: f32) {
         if !s.sparks[i].live { continue }
         s.sparks[i].age += dt
         if s.sparks[i].age >= s.sparks[i].life {
+            let kind = s.sparks[i].kind
+            let x = s.sparks[i].x
+            let y = s.sparks[i].y
             s.sparks[i].live = false
+            if kind == 1u8 {
+                let n = 3u64 + (s.rand() * 3.0).to_u64()
+                for j in 0u64..n {
+                    let a = s.rand() * std.f32.TAU
+                    let v = s.rr(25.0, 100.0) * s.scale
+                    let idx = s.spawn(x, y, std.f32.cos(a) * v, std.f32.sin(a) * v, s.rr(0.18, 0.48), if (j % 2u64) == 0u64 { 7u8 } else { 1u8 }, s.rr(0.8, 1.3), 4u8)
+                    if idx >= 0 {
+                        s.sparks[idx.to_u64()].drag = 2.0
+                        s.sparks[idx.to_u64()].gravity = 15.0 * s.scale
+                    }
+                }
+            }
             continue
         }
         s.sparks[i].px = s.sparks[i].x
@@ -236,15 +336,24 @@ pub fn Show.step(mut s: Show, dt: f32) {
         if s.sparks[i].kind == 3u8 {
             let (nx, ny) = shaped_at(s.sparks[i].ox, s.sparks[i].oy, s.sparks[i].tx, s.sparks[i].ty, s.sparks[i].age, s.sparks[i].life)
             s.sparks[i].x = nx
-            s.sparks[i].y = ny
+            s.sparks[i].y = ny + 32.0 * (s.scale - 1.0) * std.f32.max(0.0, s.sparks[i].age - (s.sparks[i].life - 0.85)) * std.f32.max(0.0, s.sparks[i].age - (s.sparks[i].life - 0.85))
         } else {
             let (vx, vy) = integrate(s.sparks[i].vx, s.sparks[i].vy, s.sparks[i].drag, s.sparks[i].gravity, dt)
             s.sparks[i].vx = vx
             s.sparks[i].vy = vy
             s.sparks[i].x += vx * dt
             s.sparks[i].y += vy * dt
+            if s.sparks[i].kind == 2u8 {
+                s.sparks[i].emit += dt
+                if s.sparks[i].emit > 0.075 {
+                    s.sparks[i].emit = 0.0
+                    let idx = s.spawn(s.sparks[i].x, s.sparks[i].y, s.sparks[i].vx * 0.12, s.sparks[i].vy * 0.12 + 8.0 * s.scale, s.rr(0.4, 0.8), 1u8, 0.75, 4u8)
+                    if idx >= 0 {
+                        s.sparks[idx.to_u64()].drag = 1.0
+                        s.sparks[idx.to_u64()].gravity = 20.0 * s.scale
+                    }
+                }
+            }
         }
     }
 }
-
-priv fn Show.time_in_count(s: Show, _dt: f32) -> f32 { s.time }

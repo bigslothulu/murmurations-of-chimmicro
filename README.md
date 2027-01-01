@@ -18,7 +18,7 @@ Blood rewrites use Blood `0.0.29` and the blood-web runtime. From a project’s 
 
 Click to place an attractor; Shift-click, right-click, or switch the Predator button to place a predator. Optional query params on the JS build: `?birds=N` and `?seed=N`.
 
-The Blood port keeps the boid grid, hawk cycle, and click modes in Blood and draws through blood-web Canvas 2D. Neighbor search still uses a counting-sort spatial hash, so 2,200 birds stay interactive in the browser.
+The Blood port keeps the boid grid, hawk cycle, and click modes in Blood and draws through blood-web Canvas 2D. The dusk sky, stars, hills, and grass are cached on an offscreen layer, and the spatial-hash buffers are reused each frame. A short Blood clip is at [`projects/2026-12-29-murmuration/blood/clip.mp4`](projects/2026-12-29-murmuration/blood/clip.mp4).
 
 ## Alchemy Sandbox
 
@@ -30,7 +30,7 @@ The Blood port keeps the boid grid, hawk cycle, and click modes in Blood and dra
 
 Left-drag to paint, right-drag to erase, Space to pause, keys `1`–`0` to pick materials. Pause, Clear, and Run demo sit under the canvas. `?demo=1` starts the scripted scene on the JS build.
 
-The Blood port runs the cellular automaton and pixel shading in Blood, then blits a 320×200 RGBA buffer. Brush painting, material keys, pause, clear, and the demo timeline are all there.
+The Blood port runs the cellular automaton and pixel shading in Blood, then blits a 320×200 RGBA buffer. The demo builds the basins, cottage, pipe, and pond. Brush size uses `[` / `]` and the slider, and the header shows particles and ms/frame. A short Blood clip is at [`projects/2026-12-30-falling-sand/blood/clip.mp4`](projects/2026-12-30-falling-sand/blood/clip.mp4).
 
 ## Midnight Fireworks
 
@@ -42,4 +42,4 @@ The Blood port runs the cellular automaton and pixel shading in Blood, then blit
 
 Tap or click to launch, pick a burst type, press Countdown, and mute with Sound on/off. After a few idle seconds the auto-show begins. `?demo=1` plays the scripted New Year’s Eve show on the JS build.
 
-The Blood port simulates shells and sparks in Blood. Whistles and booms are synthesized in Blood and played through blood-web’s Web Audio adapter; a click is still required before the browser will start sound. Drag-volley is a single launch per pointer down in this first Blood pass.
+The Blood port simulates shells and sparks in Blood, including peony, chrysanthemum, ring, willow, heart, and a dense 2027 formation. The night skyline, clock tower, and crescent moon are drawn in the Blood canvas pass. Dragging launches a volley. Whistles and booms are synthesized in Blood and played through blood-web’s Web Audio adapter; a click is still required before the browser will start sound. A short Blood clip is at [`projects/2026-12-31-midnight-fireworks/blood/clip.mp4`](projects/2026-12-31-midnight-fireworks/blood/clip.mp4).
