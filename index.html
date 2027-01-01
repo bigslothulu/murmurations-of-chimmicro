@@ -25,7 +25,6 @@
     border: 1px solid rgba(255, 236, 214, .22);
     border-radius: 18px;
     background: rgba(12, 10, 22, .42);
-    backdrop-filter: blur(8px);
   }
   .card h2 { margin: 0 0 4px; font-weight: 400; font-size: 28px; }
   .date { margin: 0 0 10px; font: 12px system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #f0d2a8; }
@@ -53,7 +52,7 @@
     <h2>Murmuration</h2>
     <p class="date">2026-12-29</p>
     <p class="blurb">A dusk flock of 2,200 starlings that splits and re-merges around a hunting hawk.</p>
-    <video autoplay muted loop playsinline poster="projects/2026-12-29-murmuration/shot1.png" src="projects/2026-12-29-murmuration/murmuration.mp4"></video>
+    <video muted loop playsinline preload="none" poster="projects/2026-12-29-murmuration/poster.jpg" data-src="projects/2026-12-29-murmuration/murmuration.mp4"></video>
     <div class="links">
       <a class="play" href="projects/2026-12-29-murmuration/index.html">Play (JS)</a>
       <a class="play alt" href="projects/2026-12-29-murmuration/blood/web/index.html">Play (Blood)</a>
@@ -64,7 +63,7 @@
     <h2>Alchemy Sandbox</h2>
     <p class="date">2026-12-30</p>
     <p class="blurb">A 320×200 falling-sand world of sand, water, oil, fire, smoke, steam, stone, plants, and wood.</p>
-    <video autoplay muted loop playsinline poster="projects/2026-12-30-falling-sand/shot-1.png" src="projects/2026-12-30-falling-sand/demo.mp4"></video>
+    <video muted loop playsinline preload="none" poster="projects/2026-12-30-falling-sand/poster.jpg" data-src="projects/2026-12-30-falling-sand/demo.mp4"></video>
     <div class="links">
       <a class="play" href="projects/2026-12-30-falling-sand/index.html">Play (JS)</a>
       <a class="play alt" href="projects/2026-12-30-falling-sand/blood/web/index.html">Play (Blood)</a>
@@ -75,7 +74,7 @@
     <h2>Midnight Fireworks</h2>
     <p class="date">2026-12-31</p>
     <p class="blurb">New Year’s Eve fireworks: tap to launch, drag for a volley, countdown into a finale that spells 2027.</p>
-    <video autoplay muted loop playsinline poster="projects/2026-12-31-midnight-fireworks/shot1.png" src="projects/2026-12-31-midnight-fireworks/clip.mp4"></video>
+    <video muted loop playsinline preload="none" poster="projects/2026-12-31-midnight-fireworks/poster.jpg" data-src="projects/2026-12-31-midnight-fireworks/clip.mp4"></video>
     <div class="links">
       <a class="play" href="projects/2026-12-31-midnight-fireworks/index.html">Play (JS)</a>
       <a class="play alt" href="projects/2026-12-31-midnight-fireworks/blood/web/index.html">Play (Blood)</a>
@@ -84,5 +83,26 @@
 
   <footer>Open a project, then click, drag, or tap. Blood builds load WebAssembly from the same folder as their host page.</footer>
 </main>
+<script>
+(() => {
+  const videos = [...document.querySelectorAll("video[data-src]")];
+  const start = (video) => {
+    if (!video.src) video.src = video.dataset.src;
+    video.play().catch(() => {});
+  };
+  const stop = (video) => { if (!video.paused) video.pause(); };
+  if (!("IntersectionObserver" in window)) {
+    videos.forEach(start);
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) start(entry.target);
+      else stop(entry.target);
+    }
+  }, { rootMargin: "80px 0px", threshold: 0.25 });
+  videos.forEach((video) => io.observe(video));
+})();
+</script>
 </body>
 </html>

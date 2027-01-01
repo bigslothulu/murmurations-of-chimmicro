@@ -14,7 +14,7 @@ Blood rewrites use Blood `0.0.29` and the blood-web runtime. From a project’s 
 
 [![Murmuration preview](projects/2026-12-29-murmuration/preview.gif)](projects/2026-12-29-murmuration/murmuration.mp4)
 
-[Watch full video](projects/2026-12-29-murmuration/murmuration.mp4) · [Play (JS)](projects/2026-12-29-murmuration/index.html) · [Play (Blood)](projects/2026-12-29-murmuration/blood/web/index.html) · [Play online](https://bigslothulu.github.io/murmurations-of-chimmicro/projects/2026-12-29-murmuration/index.html)
+[Watch full video](projects/2026-12-29-murmuration/murmuration-full.mp4) · [Play (JS)](projects/2026-12-29-murmuration/index.html) · [Play (Blood)](projects/2026-12-29-murmuration/blood/web/index.html) · [Play online](https://bigslothulu.github.io/murmurations-of-chimmicro/projects/2026-12-29-murmuration/index.html)
 
 Click to place an attractor; Shift-click, right-click, or switch the Predator button to place a predator. Optional query params on the JS build: `?birds=N` and `?seed=N`.
 
@@ -26,7 +26,7 @@ The Blood port keeps the boid grid, hawk cycle, and click modes in Blood and dra
 
 [![Alchemy Sandbox preview](projects/2026-12-30-falling-sand/preview.gif)](projects/2026-12-30-falling-sand/demo.mp4)
 
-[Watch full video](projects/2026-12-30-falling-sand/demo.mp4) · [Play (JS)](projects/2026-12-30-falling-sand/index.html) · [Play (Blood)](projects/2026-12-30-falling-sand/blood/web/index.html) · [Play online](https://bigslothulu.github.io/murmurations-of-chimmicro/projects/2026-12-30-falling-sand/index.html)
+[Watch full video](projects/2026-12-30-falling-sand/demo-full.mp4) · [Play (JS)](projects/2026-12-30-falling-sand/index.html) · [Play (Blood)](projects/2026-12-30-falling-sand/blood/web/index.html) · [Play online](https://bigslothulu.github.io/murmurations-of-chimmicro/projects/2026-12-30-falling-sand/index.html)
 
 Left-drag to paint, right-drag to erase, Space to pause, keys `1`–`0` to pick materials. Pause, Clear, and Run demo sit under the canvas. `?demo=1` starts the scripted scene on the JS build.
 
@@ -38,7 +38,7 @@ The Blood port runs the cellular automaton and pixel shading in Blood, then blit
 
 [![Midnight Fireworks preview](projects/2026-12-31-midnight-fireworks/preview.gif)](projects/2026-12-31-midnight-fireworks/clip.mp4)
 
-[Watch full video](projects/2026-12-31-midnight-fireworks/clip.mp4) · [Play (JS)](projects/2026-12-31-midnight-fireworks/index.html) · [Play (Blood)](projects/2026-12-31-midnight-fireworks/blood/web/index.html) · [Play online](https://bigslothulu.github.io/murmurations-of-chimmicro/projects/2026-12-31-midnight-fireworks/index.html)
+[Watch full video](projects/2026-12-31-midnight-fireworks/clip-full.mp4) · [Play (JS)](projects/2026-12-31-midnight-fireworks/index.html) · [Play (Blood)](projects/2026-12-31-midnight-fireworks/blood/web/index.html) · [Play online](https://bigslothulu.github.io/murmurations-of-chimmicro/projects/2026-12-31-midnight-fireworks/index.html)
 
 Tap or click to launch, pick a burst type, press Countdown, and mute with Sound on/off. After a few idle seconds the auto-show begins. `?demo=1` plays the scripted New Year’s Eve show on the JS build.
 
