@@ -29,7 +29,30 @@
   .card h2 { margin: 0 0 4px; font-weight: 400; font-size: 28px; }
   .date { margin: 0 0 10px; font: 12px system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #f0d2a8; }
   .blurb { margin: 0 0 12px; font: 15px/1.45 system-ui, sans-serif; color: #efe4d4; }
-  video { display: block; width: 100%; border-radius: 12px; background: #0b0914; aspect-ratio: 16 / 9; object-fit: cover; }
+  .player { position: relative; }
+  video { display: block; width: 100%; border-radius: 12px 12px 0 0; background: #0b0914; aspect-ratio: 16 / 9; object-fit: cover; cursor: pointer; }
+  .controls {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px;
+    border: 1px solid rgba(255, 236, 214, .18);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    background: rgba(18, 14, 28, .88);
+  }
+  .controls button {
+    min-width: 44px; min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 236, 214, .35);
+    background: rgba(255, 236, 214, .08);
+    color: #f6ead8;
+    font: 14px system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .controls button:focus-visible { outline: 2px solid #f0d2a8; outline-offset: 2px; }
+  .controls button:disabled { opacity: .45; cursor: not-allowed; }
+  .controls input[type="range"] { width: 92px; accent-color: #f0d2a8; }
+  .controls input[type="range"]:disabled { opacity: .4; }
   .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   a.play {
     font: 14px system-ui, sans-serif;
@@ -52,7 +75,14 @@
     <h2>Murmuration</h2>
     <p class="date">2026-12-29</p>
     <p class="blurb">A dusk flock of 2,200 starlings that splits and re-merges around a hunting hawk.</p>
-    <video muted loop playsinline preload="none" poster="projects/2026-12-29-murmuration/poster.jpg" data-src="projects/2026-12-29-murmuration/murmuration.mp4"></video>
+    <div class="player">
+      <video muted loop playsinline preload="none" poster="projects/2026-12-29-murmuration/poster.jpg" data-src="projects/2026-12-29-murmuration/murmuration.mp4" data-audio="none"></video>
+      <div class="controls">
+        <button type="button" class="toggle-play" aria-label="Play Murmuration video">Play</button>
+        <button type="button" class="toggle-mute" aria-label="Unmute Murmuration video" aria-pressed="true" disabled title="No sound in this clip">Muted</button>
+        <input type="range" min="0" max="1" step="0.05" value="1" aria-label="Murmuration volume" disabled title="No sound in this clip">
+      </div>
+    </div>
     <div class="links">
       <a class="play" href="projects/2026-12-29-murmuration/index.html">Play (JS)</a>
       <a class="play alt" href="projects/2026-12-29-murmuration/blood/web/index.html">Play (Blood)</a>
@@ -63,7 +93,14 @@
     <h2>Alchemy Sandbox</h2>
     <p class="date">2026-12-30</p>
     <p class="blurb">A 320×200 falling-sand world of sand, water, oil, fire, smoke, steam, stone, plants, and wood.</p>
-    <video muted loop playsinline preload="none" poster="projects/2026-12-30-falling-sand/poster.jpg" data-src="projects/2026-12-30-falling-sand/demo.mp4"></video>
+    <div class="player">
+      <video muted loop playsinline preload="none" poster="projects/2026-12-30-falling-sand/poster.jpg" data-src="projects/2026-12-30-falling-sand/demo.mp4" data-audio="none"></video>
+      <div class="controls">
+        <button type="button" class="toggle-play" aria-label="Play Alchemy Sandbox video">Play</button>
+        <button type="button" class="toggle-mute" aria-label="Unmute Alchemy Sandbox video" aria-pressed="true" disabled title="No sound in this clip">Muted</button>
+        <input type="range" min="0" max="1" step="0.05" value="1" aria-label="Alchemy Sandbox volume" disabled title="No sound in this clip">
+      </div>
+    </div>
     <div class="links">
       <a class="play" href="projects/2026-12-30-falling-sand/index.html">Play (JS)</a>
       <a class="play alt" href="projects/2026-12-30-falling-sand/blood/web/index.html">Play (Blood)</a>
@@ -74,7 +111,14 @@
     <h2>Midnight Fireworks</h2>
     <p class="date">2026-12-31</p>
     <p class="blurb">New Year’s Eve fireworks: tap to launch, drag for a volley, countdown into a finale that spells 2027.</p>
-    <video muted loop playsinline preload="none" poster="projects/2026-12-31-midnight-fireworks/poster.jpg" data-src="projects/2026-12-31-midnight-fireworks/clip.mp4"></video>
+    <div class="player">
+      <video muted loop playsinline preload="none" poster="projects/2026-12-31-midnight-fireworks/poster.jpg" data-src="projects/2026-12-31-midnight-fireworks/clip.mp4" data-audio="none"></video>
+      <div class="controls">
+        <button type="button" class="toggle-play" aria-label="Play Midnight Fireworks video">Play</button>
+        <button type="button" class="toggle-mute" aria-label="Unmute Midnight Fireworks video" aria-pressed="true" disabled title="No sound in this clip">Muted</button>
+        <input type="range" min="0" max="1" step="0.05" value="1" aria-label="Midnight Fireworks volume" disabled title="No sound in this clip">
+      </div>
+    </div>
     <div class="links">
       <a class="play" href="projects/2026-12-31-midnight-fireworks/index.html">Play (JS)</a>
       <a class="play alt" href="projects/2026-12-31-midnight-fireworks/blood/web/index.html">Play (Blood)</a>
@@ -85,22 +129,101 @@
 </main>
 <script>
 (() => {
-  const videos = [...document.querySelectorAll("video[data-src]")];
-  const start = (video) => {
+  const cards = [...document.querySelectorAll(".card")];
+  const videos = cards.map((card) => card.querySelector("video"));
+  const userPaused = new WeakSet();
+  const ratios = new Map();
+
+  const ensureSrc = (video) => {
     if (!video.src) video.src = video.dataset.src;
-    video.play().catch(() => {});
   };
-  const stop = (video) => { if (!video.paused) video.pause(); };
+  const syncButtons = (video) => {
+    const card = video.closest(".card");
+    const play = card.querySelector(".toggle-play");
+    const mute = card.querySelector(".toggle-mute");
+    const name = card.querySelector("h2").textContent;
+    play.textContent = video.paused ? "Play" : "Pause";
+    play.setAttribute("aria-label", (video.paused ? "Play " : "Pause ") + name + " video");
+    mute.textContent = video.muted ? "Muted" : "Sound";
+    mute.setAttribute("aria-pressed", String(video.muted));
+    mute.setAttribute("aria-label", (video.muted ? "Unmute " : "Mute ") + name + " video");
+  };
+  const pauseOthers = (keep) => {
+    for (const video of videos) {
+      if (video !== keep && !video.paused) video.pause();
+      syncButtons(video);
+    }
+  };
+  const playVideo = (video) => {
+    ensureSrc(video);
+    pauseOthers(video);
+    const attempt = video.play();
+    if (attempt) attempt.catch(() => {});
+    syncButtons(video);
+  };
+  const mostVisible = () => {
+    let best = null;
+    let bestRatio = 0;
+    for (const video of videos) {
+      const ratio = ratios.get(video) || 0;
+      if (ratio > bestRatio) {
+        best = video;
+        bestRatio = ratio;
+      }
+    }
+    return bestRatio >= 0.35 ? best : null;
+  };
+  const syncAutoplay = () => {
+    const chosen = mostVisible();
+    for (const video of videos) {
+      if (video === chosen && !userPaused.has(video)) playVideo(video);
+      else if (video !== chosen && !video.paused) video.pause();
+      syncButtons(video);
+    }
+  };
+
+  for (const video of videos) {
+    video.muted = true;
+    const card = video.closest(".card");
+    const play = card.querySelector(".toggle-play");
+    const mute = card.querySelector(".toggle-mute");
+    const volume = card.querySelector('input[type="range"]');
+    const toggle = () => {
+      if (video.paused) {
+        userPaused.delete(video);
+        playVideo(video);
+      } else {
+        userPaused.add(video);
+        video.pause();
+        syncButtons(video);
+      }
+    };
+    play.addEventListener("click", toggle);
+    video.addEventListener("click", toggle);
+    video.addEventListener("play", () => syncButtons(video));
+    video.addEventListener("pause", () => syncButtons(video));
+    mute.addEventListener("click", () => {
+      if (mute.disabled) return;
+      video.muted = !video.muted;
+      syncButtons(video);
+    });
+    volume.addEventListener("input", () => {
+      if (volume.disabled) return;
+      video.volume = Number(volume.value);
+      video.muted = video.volume === 0;
+      syncButtons(video);
+    });
+    syncButtons(video);
+  }
+
   if (!("IntersectionObserver" in window)) {
-    videos.forEach(start);
+    if (videos[0]) playVideo(videos[0]);
     return;
   }
   const io = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) start(entry.target);
-      else stop(entry.target);
-    }
-  }, { rootMargin: "80px 0px", threshold: 0.25 });
+    for (const entry of entries) ratios.set(entry.target, entry.intersectionRatio);
+    syncAutoplay();
+  }, { threshold: [0, 0.25, 0.35, 0.5, 0.75, 1] });
   videos.forEach((video) => io.observe(video));
 })();
 </script>
